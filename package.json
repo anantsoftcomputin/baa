@@ -40,7 +40,7 @@
     "deploy:rules": "firebase deploy --only firestore:rules,storage:rules",
     "firebase:init": "firebase init",
     "firebase:login": "firebase login",
-    "test:rules": "firebase emulators:exec --only firestore --project baa-rules-test \"node --test rules-tests/firestore.rules.test.js\"",
+    "test:rules": "firebase emulators:exec --only firestore --project baa-rules-test \"node --test rules-tests/*.test.js\"",
     "test:functions": "npm --prefix functions test",
     "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-baa",
     "emulators:seed": "node scripts/seed-emulator.js",

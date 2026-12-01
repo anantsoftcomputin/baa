@@ -13,6 +13,9 @@ const {
 const {
   doc,
   getDoc,
+  getDocs,
+  getCountFromServer,
+  collection,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -73,6 +76,37 @@ test("owner can edit profile but not role or membership", async () => {
   await assertFails(updateDoc(doc(db, "users/alice"), { is_member: true }));
 });
 
+test("LM register is private and claiming metadata cannot be forged even by admins", async () => {
+  await seed(async (db) => {
+    await setDoc(doc(db, "legacyMembers/LM-1"), { name: "Member", phone: "+919999999999", claimEnabled: true });
+    await setDoc(doc(db, "membershipClaimAttempts/alice"), { attempts: 1 });
+  });
+  await assertFails(getDoc(doc(verified("alice"), "legacyMembers/LM-1")));
+  await assertFails(getDoc(doc(anon(), "legacyMembers/LM-1")));
+  await assertSucceeds(getDoc(doc(verified("admin"), "legacyMembers/LM-1")));
+  await assertSucceeds(getDocs(collection(verified("admin"), "legacyMembers")));
+  await assertSucceeds(getCountFromServer(collection(verified("admin"), "legacyMembers")));
+  await assertFails(getDocs(collection(verified("alice"), "legacyMembers")));
+  await assertFails(updateDoc(doc(verified("admin"), "legacyMembers/LM-1"), { claimedBy: "alice" }));
+  await assertFails(getDoc(doc(verified("alice"), "membershipClaimAttempts/alice")));
+  for (const field of ["membership_number", "membership_source", "membership_claimed_at", "membership_batchyear"]) {
+    await assertFails(updateDoc(doc(verified("alice"), "users/alice"), { [field]: "forged" }));
+    await assertFails(updateDoc(doc(verified("admin"), "users/alice"), { [field]: "forged" }));
+  }
+  await assertFails(setDoc(doc(verified("carol"), "users/carol"), { userRole: "User", membership_number: "LM-1" }));
+});
+
+test("event registrations cannot forge offline credits", async () => {
+  await seed((db) => updateDoc(doc(db, "users/alice"), { is_member: true, paymentDetails: { paymentId: "cca_membership" } }));
+  await assertFails(setDoc(doc(verified("alice"), "eventRegistrations/paid_alice"), {
+    userId: "alice", eventId: "paid", status: "pending_payment", payment_status: "pending", offline_amount_paid: 500,
+  }));
+  await seed(async (db) => {
+    await setDoc(doc(db, "eventRegistrations/paid_alice"), { userId: "alice", eventId: "paid", payment_status: "pending", status: "pending_payment", offline_amount_paid: 100 });
+  });
+  await assertFails(deleteDoc(doc(verified("alice"), "eventRegistrations/paid_alice")));
+});
+
 test("admin can grant membership but only superuser can change roles", async () => {
   await assertSucceeds(updateDoc(doc(verified("admin"), "users/alice"), { is_member: true }));
   await assertFails(updateDoc(doc(verified("admin"), "users/alice"), { userRole: "Admin" }));
@@ -114,7 +148,26 @@ test("likes must use the postId_userId document id", async () => {
 });
 
 // ---------- events ----------
+const grantClaimedMembership = () => seed((db) => updateDoc(doc(db, "users/bob"), {
+  is_member: true, membership_number: "LM-2", membership_claimed_at: new Date(),
+}));
+
+test("free and paid registration require claimed or purchased lifetime membership", async () => {
+  const db = verified("bob");
+  const pending = { eventId: "paid", userId: "bob", status: "pending_payment", payment_status: "pending" };
+  const free = { eventId: "free", userId: "bob", status: "confirmed", payment_status: "free" };
+  for (const changes of [{ is_member: false }, { is_member: true }, { membership_number: "LM-2" }]) {
+    await seed((db) => updateDoc(doc(db, "users/bob"), changes));
+    await assertFails(setDoc(doc(db, "eventRegistrations/paid_bob"), pending));
+    await assertFails(setDoc(doc(db, "eventRegistrations/free_bob"), free));
+  }
+  await seed((db) => updateDoc(doc(db, "users/bob"), { paymentDetails: { paymentId: "cca_membership" } }));
+  await assertSucceeds(setDoc(doc(db, "eventRegistrations/paid_bob"), pending));
+  await assertSucceeds(setDoc(doc(db, "eventRegistrations/free_bob"), free));
+});
+
 test("free events can be confirmed directly", async () => {
+  await grantClaimedMembership();
   await assertSucceeds(
     setDoc(doc(verified("bob"), "eventRegistrations/free_bob"), {
       eventId: "free", userId: "bob", status: "confirmed", payment_status: "free",
@@ -123,6 +176,7 @@ test("free events can be confirmed directly", async () => {
 });
 
 test("paid events cannot be self-confirmed, only left pending", async () => {
+  await grantClaimedMembership();
   const db = verified("bob");
   await assertFails(
     setDoc(doc(db, "eventRegistrations/paid_bob"), {
@@ -156,6 +210,16 @@ test("users cannot read other people's registrations", async () => {
 test("clients cannot write payment records", async () => {
   await assertFails(setDoc(doc(verified("admin"), "payments/x"), { userId: "admin", amount: 1 }));
   await assertFails(setDoc(doc(verified("bob"), "contributions/x"), { userId: "bob", amount: 1 }));
+});
+
+test("email jobs and delivery counters are private and cannot be forged by clients", async () => {
+  for (const name of ["emailOutbox", "emailDailyUsage", "emailReminderRuns"]) {
+    await seed((db) => setDoc(doc(db, `${name}/test`), { userId: "bob", status: "queued" }));
+    for (const db of [anon(), verified("bob"), verified("admin")]) {
+      await assertFails(getDoc(doc(db, `${name}/test`)));
+      await assertFails(setDoc(doc(db, `${name}/forged`), { userId: "bob", status: "queued" }));
+    }
+  }
 });
 
 test("committee and website content are admin-managed and publicly readable", async () => {

@@ -6,6 +6,7 @@ functions/node_modules/
 
 # ---------- Builds & test output ----------
 /build
+/private-data/
 coverage/
 
 # ---------- Secrets & environment ----------

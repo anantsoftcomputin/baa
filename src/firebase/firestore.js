@@ -20,6 +20,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./config";
 import { slugify } from "../utils/format";
+import { hasLifetimeMembership } from "../utils/membership";
 
 const withId = (snap) => ({ id: snap.id, ...snap.data() });
 const listOf = (querySnapshot) => querySnapshot.docs.map(withId);
@@ -79,6 +80,10 @@ export const updateUserProfile = async (userId, updates) => {
       membershipDate,
       paymentDetails,
       followers,
+      membership_number,
+      membership_source,
+      membership_claimed_at,
+      membership_batchyear,
       id,
       ...safeUpdates
     } = updates;
@@ -430,9 +435,15 @@ const toAmount = (value) => {
 };
 
 /** Total in rupees for one alumnus plus guests. Mirrors functions/payments.js. */
-export const eventRegistrationTotal = (event, guestCount = 0) => {
+export const eventAlumniFee = (event, profile = {}) => {
+  const year = Number(profile.membership_batchyear || profile.batchyear || profile.school_graduation_year);
+  return toAmount(event?.discount_after_batch && toAmount(event.discount_amount) > 0 && Number.isInteger(year) && year > Number(event.discount_after_batch)
+    ? event.discount_amount : event?.amount);
+};
+
+export const eventRegistrationTotal = (event, guestCount = 0, profile = {}) => {
   const guests = Math.max(0, parseInt(guestCount, 10) || 0);
-  return toAmount(event?.amount) + toAmount(event?.guest_amount) * guests;
+  return Math.round((eventAlumniFee(event, profile) + toAmount(event?.guest_amount) * guests) * 100) / 100;
 };
 
 export const isEventFree = (event) => eventRegistrationTotal(event, 0) === 0 && toAmount(event?.guest_amount) === 0;
@@ -464,10 +475,13 @@ export const getMyRegistrations = async (userId) => {
  * events stay `pending_payment` until the payment Cloud Function confirms them.
  */
 export const registerForEvent = async (event, user, { guests = [] } = {}) => {
+  if (!hasLifetimeMembership(user)) {
+    throw new Error("Claim your lifetime membership or become a member before registering for an event.");
+  }
   const cleanGuests = guests
     .map((g) => ({ name: (g.name || "").trim(), phone: (g.phone || "").trim() }))
     .filter((g) => g.name);
-  const total = eventRegistrationTotal(event, cleanGuests.length);
+  const total = eventRegistrationTotal(event, cleanGuests.length, user);
   const free = total === 0;
   const id = registrationId(event.id, user.uid);
 
@@ -599,7 +613,7 @@ export const updateWebsiteContent = async (contentType, data) => {
   }
 };
 
-export const DEFAULT_MEMBERSHIP_FEE = 2500;
+export const DEFAULT_MEMBERSHIP_FEE = 4130;
 
 /** Membership settings (`websiteContent/membership`). The fee is enforced server-side. */
 export const getMembershipSettings = async () => {

@@ -20,7 +20,7 @@ const EventData = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { eventName, slug } = useParams();
-  const { currentUser } = useAuth();
+  const { currentUser, userProfile } = useAuth();
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -87,6 +87,7 @@ const EventData = () => {
       <Container maxWidth="lg" sx={{ py: { xs: 5, md: 8 } }}>
         <EventDetails
           event={event}
+          profile={userProfile}
           aside={
             <Stack spacing={1.25}>
               {upcoming ? (

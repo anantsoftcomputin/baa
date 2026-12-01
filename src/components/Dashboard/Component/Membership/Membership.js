@@ -13,6 +13,7 @@ import { logMembershipPurchaseCompleted, logMembershipPurchaseInitiated } from "
 import { DEFAULT_BENEFITS } from "../../../LandingPage/Component/Content/MembershipCta";
 import DashboardHeader from "../../../common/DashboardHeader";
 import PaymentTermsNote from "../../../common/PaymentTermsNote";
+import ClaimMembership from "./ClaimMembership";
 import { formatCurrency, formatDate } from "../../../../utils/format";
 
 /** Shared purchase hook so the side card and the full page behave identically. */
@@ -51,8 +52,7 @@ const useMembershipPurchase = () => {
 
 /** Compact card for the dashboard side rail. */
 export const MembershipCard = () => {
-  const navigate = useNavigate();
-  const { isMember, userProfile } = useAuth();
+  const { hasMembershipAccess: isMember, userProfile } = useAuth();
   const { settings, paying, purchase } = useMembershipPurchase();
 
   if (isMember) {
@@ -83,9 +83,9 @@ export const MembershipCard = () => {
       </Typography>
       <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
         <Button variant="contained" onClick={purchase} disabled={paying}>
-          {paying ? "Opening…" : "Join now"}
+          {paying ? "Opening…" : "Become a member"}
         </Button>
-        <Button onClick={() => navigate("/dashboard/membership")}>Learn more</Button>
+
       </Stack>
       <PaymentTermsNote sx={{ textAlign: "left" }} />
     </Card>
@@ -95,7 +95,7 @@ export const MembershipCard = () => {
 /** /dashboard/membership (also reached via /becomemember). */
 const Membership = () => {
   const navigate = useNavigate();
-  const { isMember, userProfile, isAdmin } = useAuth();
+  const { hasMembershipAccess: isMember, userProfile, isAdmin } = useAuth();
   const { settings, paying, purchase } = useMembershipPurchase();
   const benefits = settings.benefits?.length ? settings.benefits : DEFAULT_BENEFITS;
 
@@ -113,6 +113,7 @@ const Membership = () => {
           )
         }
       />
+      <ClaimMembership />
       <Grid container spacing={3}>
         <Grid item xs={12} md={7}>
           <Card sx={{ p: { xs: 3, md: 4 }, height: "100%" }}>

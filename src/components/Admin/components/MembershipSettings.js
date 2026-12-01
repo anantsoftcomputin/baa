@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { collection, getCountFromServer } from "firebase/firestore";
+import { db } from "../../../firebase/config";
 import { Alert, Box, Button, Card, CircularProgress, Grid, InputAdornment, Stack, TextField, Typography } from "@mui/material";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
@@ -23,9 +25,13 @@ const MembershipSettings = () => {
   const [amount, setAmount] = useState(String(DEFAULT_MEMBERSHIP_FEE));
   const [benefits, setBenefits] = useState(DEFAULT_BENEFITS.join("\n"));
   const [members, setMembers] = useState(null);
+  const [registeredMembers, setRegisteredMembers] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    getCountFromServer(collection(db, "legacyMembers"))
+      .then((snapshot) => setRegisteredMembers(snapshot.data().count))
+      .catch(() => setRegisteredMembers(null));
     Promise.all([getWebsiteContent("membership").catch(() => null), getUsersByYear().catch(() => [])]).then(([m, users]) => {
       const fee = Number(m?.amount) > 0 ? Number(m.amount) : DEFAULT_MEMBERSHIP_FEE;
       const list = Array.isArray(m?.benefits) && m.benefits.length ? m.benefits : DEFAULT_BENEFITS;
@@ -87,12 +93,21 @@ const MembershipSettings = () => {
       </Box>
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6}>
+        <Grid item xs={12} sm={6} md={4}>
           <AdminStat label="Current Alumni Membership fee" value={formatCurrency(saved.amount)} icon={WorkspacePremiumRoundedIcon} />
         </Grid>
-        <Grid item xs={12} sm={6}>
+        <Grid item xs={12} sm={6} md={4}>
           <AdminStat
-            label="Alumni Members"
+            label="Lifetime members in LM register"
+            value={registeredMembers ?? "–"}
+            icon={GroupsRoundedIcon}
+            color="secondary.main"
+            onClick={() => navigate("/dashboard/admin?tab=lm-register")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={6} md={4}>
+          <AdminStat
+            label="Members with website logins"
             value={members ?? "–"}
             icon={GroupsRoundedIcon}
             color="secondary.main"

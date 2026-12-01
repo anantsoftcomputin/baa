@@ -1,13 +1,16 @@
 import React, { Suspense, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Alert, Box, Button, Container } from "@mui/material";
+import { Alert, Box, Button, Container, Skeleton, Stack } from "@mui/material";
 import Navbar from "./Navbar/Navbar";
 import Sidebar from "./SideBar/Sidebar";
 import { InlineLoader } from "../../common/Loader";
+import { useAuth } from "../../../contexts/AuthContext";
 
 /** Shell for every /dashboard page: sidebar, top bar, and a padded content area. */
 const DashboardLayout = () => {
   const location = useLocation();
+  const { userProfile, hasMembershipAccess, isAdmin } = useAuth();
+  const locked = !hasMembershipAccess && !isAdmin;
   const pendingOrder = localStorage.getItem("baaPendingPaymentOrder");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const toggle = () => setDrawerOpen((o) => !o);
@@ -18,6 +21,13 @@ const DashboardLayout = () => {
       <Sidebar drawerOpen={drawerOpen} handleDrawerToggle={toggle} />
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0, pt: { xs: 10, md: 12 }, pb: 6 }}>
         <Container maxWidth="xl" sx={{ px: { xs: 2, sm: 3, md: 4 } }}>
+          {!userProfile?.membership_number && location.pathname !== "/dashboard/membership" && (
+            <Alert severity="info" sx={{ mb: 3 }} action={
+              <Button component={Link} to="/dashboard/membership#claim-lm" color="inherit" size="small">Claim LM account</Button>
+            }>
+              Already a lifetime member? Link your LM number and registered phone to this login.
+            </Alert>
+          )}
           {pendingOrder && location.pathname !== "/dashboard/payment-result" && (
             <Alert severity="info" sx={{ mb: 3 }} action={
               <Button component={Link} to={`/dashboard/payment-result?orderId=${encodeURIComponent(pendingOrder)}`} color="inherit" size="small">
@@ -28,7 +38,12 @@ const DashboardLayout = () => {
             </Alert>
           )}
           <Suspense fallback={<InlineLoader py={12} />}>
-            <Outlet />
+            {locked ? (
+              <Stack spacing={3} aria-hidden="true">
+                <Skeleton variant="rounded" height={160} animation={false} />
+                <Skeleton variant="rounded" height={360} animation={false} />
+              </Stack>
+            ) : <Outlet />}
           </Suspense>
         </Container>
       </Box>

@@ -23,6 +23,7 @@ import CommitteeManager from "./components/CommitteeManager";
 import AchievementsManager from "./components/AchievementsManager";
 import UserManagement from "./components/UserManagement";
 import MembershipSettings from "./components/MembershipSettings";
+import LegacyMembersManager from "./components/LegacyMembersManager";
 import ContactsManager from "./components/ContactsManager";
 import FeedbackManager from "./components/FeedbackManager";
 import DashboardHeader from "../common/DashboardHeader";
@@ -30,6 +31,7 @@ import DashboardHeader from "../common/DashboardHeader";
 export const ADMIN_TABS = [
   { key: "content", label: "Website content", icon: WebRoundedIcon, component: WebsiteContentManager },
   { key: "membership", label: "Membership", icon: WorkspacePremiumRoundedIcon, component: MembershipSettings },
+  { key: "lm-register", label: "LM register", icon: GroupsRoundedIcon, component: LegacyMembersManager },
   { key: "events", label: "Events", icon: EventRoundedIcon, component: EventsManager },
   { key: "initiatives", label: "Initiatives", icon: VolunteerActivismRoundedIcon, component: InitiativesManager },
   { key: "blogs", label: "Blogs", icon: ArticleRoundedIcon, component: BlogsManager },

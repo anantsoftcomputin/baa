@@ -36,6 +36,7 @@ const DateBadge = ({ value }) => {
 };
 
 export const eventFee = (event) => {
+  if (Number(event?.discount_amount) > 0 && Number(event?.discount_after_batch) > 0) return `From ${formatCurrency(event.discount_amount)}`;
   const n = parseFloat(event?.amount);
   return Number.isFinite(n) && n > 0 ? formatCurrency(n) : "Free";
 };

@@ -4,7 +4,7 @@ const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https")
 const { defineSecret, defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
-const { membershipFee, eventTotal, contributionAmount, encrypt, decrypt, validId, matchesOrder, gatewayEndpoints } = require("./payments");
+const { hasLifetimeMembership, membershipFee, eventTotal, contributionAmount, encrypt, decrypt, validId, matchesOrder, gatewayEndpoints } = require("./payments");
 admin.initializeApp();
 const db = admin.firestore();
 const { FieldValue } = admin.firestore;
@@ -46,7 +46,7 @@ const priceFor = async (uid, purpose, refId, requestedAmount) => {
   if (purpose === "membership") {
     const user = await db.doc(`users/${uid}`).get();
     if (!user.exists) throw new HttpsError("failed-precondition", "Please complete your profile before paying.");
-    if (user.data().is_member === true) {
+    if (hasLifetimeMembership(user.data())) {
       throw new HttpsError("failed-precondition", "You are already an alumni member.");
     }
     const settings = await db.doc("websiteContent/membership").get();
@@ -71,12 +71,25 @@ const priceFor = async (uid, purpose, refId, requestedAmount) => {
     if (!validId(reg.data().eventId)) throw new HttpsError("invalid-argument", "Invalid event reference.");
     const event = await db.doc(`events/${reg.data().eventId}`).get();
     if (!event.exists) throw new HttpsError("not-found", "Event not found.");
-    const amount = eventTotal(event.data(), reg.data());
+    const registration = reg.data();
+    const guests = registration.guests || [];
+    if (!Array.isArray(guests) || guests.length > (event.data().spouse_only ? 1 : 10) ||
+        registration.guest_count !== guests.length || guests.some((g) => typeof g.name !== "string" || !g.name.trim())) {
+      throw new HttpsError("failed-precondition", "Please ask the association to correct your guest details.");
+    }
+    const user = await db.doc(`users/${uid}`).get();
+    if (!user.exists || !hasLifetimeMembership(user.data())) {
+      throw new HttpsError("failed-precondition", "Claim your lifetime membership or become a member before registering for an event.");
+    }
+    const total = eventTotal(event.data(), registration, user.data());
+    // Offline credits are written only by the LM claim backend, never by clients.
+    const credit = Number(registration.offline_amount_paid) || 0;
+    const amount = Math.round((total - credit) * 100) / 100;
     if (amount <= 0) throw new HttpsError("failed-precondition", "This event is free.");
     return {
       amount,
       description: `Registration: ${event.data().name || "Event"}`,
-      registrationSnapshot: { ...reg.data(), total_amount: amount },
+      registrationSnapshot: { ...registration, total_amount: total, offline_amount_paid: credit },
     };
   }
 
@@ -213,7 +226,7 @@ const settleOrder = async (orderId, result) => db.runTransaction(async (tx) => {
   } else if (order.purpose === "event") {
     tx.set(registrationRef, {
       ...((registration.exists && registration.data().payment_status === "paid") ? {} : order.registrationSnapshot),
-      status: "confirmed", payment_status: "paid", amount_paid: order.amount, paymentId, paidAt,
+      status: "confirmed", payment_status: "paid", amount_paid: order.amount + (Number(order.registrationSnapshot?.offline_amount_paid) || 0), paymentId, paidAt,
     }, { merge: true });
   } else if (order.purpose === "initiative") {
     tx.create(db.doc(`contributions/${paymentId}`), {
@@ -301,3 +314,13 @@ exports.verifyPayment = onCall(options, async (request) => {
   }
   return { status, purpose: order.purpose, refId: order.refId, amount: order.amount, environment: order.environment || "production" };
 });
+
+const { createMembershipHandlers } = require("./membership");
+const membershipHandlers = createMembershipHandlers({ db, FieldValue, Timestamp: admin.firestore.Timestamp, HttpsError });
+// Claims need neither payment secrets nor the gateway's VPC connector.
+exports.claimLifetimeMembership = onCall({ region: REGION }, membershipHandlers.claimLifetimeMembership);
+exports.lookupLifetimeMembership = onCall({ region: REGION }, membershipHandlers.lookupLifetimeMembership);
+exports.updateLegacyMember = onCall({ region: REGION }, membershipHandlers.updateLegacyMember);
+
+// Email processing is independent of payment settlement and account claiming.
+Object.assign(exports, require("./email-functions")(admin));

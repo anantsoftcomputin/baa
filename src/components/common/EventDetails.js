@@ -9,6 +9,7 @@ import EventAvailableRoundedIcon from "@mui/icons-material/EventAvailableRounded
 import ImageBox from "./ImageBox";
 import { eventFee } from "./EventCard";
 import { formatCurrency, formatDate, formatDateRange, formatTimeRange, imageOf } from "../../utils/format";
+import { eventAlumniFee } from "../../firebase/firestore";
 
 const Fact = ({ icon: Icon, label, value }) =>
   value ? (
@@ -40,7 +41,7 @@ const Fact = ({ icon: Icon, label, value }) =>
  * Event body shared by the public and dashboard detail pages. `aside` is the
  * call-to-action column (register / sign in).
  */
-const EventDetails = ({ event, aside }) => {
+const EventDetails = ({ event, aside, profile }) => {
   const guestFee = parseFloat(event.guest_amount);
   return (
     <Grid container spacing={{ xs: 4, md: 6 }}>
@@ -82,6 +83,12 @@ const EventDetails = ({ event, aside }) => {
                         <Typography variant="body2">{s.location}</Typography>
                       </Stack>
                     )}
+                    {(s.start_time || s.end_time) && (
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <ScheduleRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
+                        <Typography variant="body2">{formatTimeRange(s.start_time, s.end_time)}</Typography>
+                      </Stack>
+                    )}
                     {s.max_participants && (
                       <Stack direction="row" spacing={0.75} alignItems="center">
                         <GroupsRoundedIcon sx={{ fontSize: 18, color: "primary.main" }} />
@@ -110,12 +117,15 @@ const EventDetails = ({ event, aside }) => {
           <Divider sx={{ my: 2.5 }} />
           <Stack direction="row" justifyContent="space-between" alignItems="baseline">
             <Typography color="text.secondary">Fee per alumnus</Typography>
-            <Typography variant="h5">{eventFee(event)}</Typography>
+            <Typography variant="h5">{profile ? (eventAlumniFee(event, profile) > 0 ? formatCurrency(eventAlumniFee(event, profile)) : "Free") : eventFee(event)}</Typography>
           </Stack>
+          {Number(event.discount_after_batch) > 0 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {formatCurrency(event.amount)} standard · {formatCurrency(event.discount_amount)} for batches {Number(event.discount_after_batch) + 1} onwards. Includes GST, for both days.
+          </Typography>}
           {guestFee > 0 && (
             <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mt: 0.5 }}>
               <Typography variant="body2" color="text.secondary">
-                Per guest
+                {event.spouse_only ? "Spouse (both days)" : "Per guest"}
               </Typography>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {formatCurrency(guestFee)}

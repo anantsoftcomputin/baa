@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -257,12 +258,18 @@ const UserManagement = () => {
         </Button>
       </Stack>
 
+      <Alert severity="info" sx={{ mb: 2.5 }} action={
+        <Button color="inherit" onClick={() => navigate("/dashboard/admin?tab=lm-register")}>View LM register</Button>
+      }>
+        This page lists website logins. Imported lifetime members appear in the LM register, including members who haven't signed in or claimed their account yet.
+      </Alert>
+
       <Grid container spacing={2} sx={{ mb: 2.5 }}>
         <Grid item xs={6} md={3}>
           <AdminStat label="All users" value={stats.total} icon={GroupsRoundedIcon} onClick={() => { setRoleFilter("all"); setMemberFilter("all"); }} />
         </Grid>
         <Grid item xs={6} md={3}>
-          <AdminStat label="Alumni Members" value={stats.members} icon={WorkspacePremiumRoundedIcon} color="secondary.main" active={memberFilter === "members"} onClick={() => setMemberFilter(memberFilter === "members" ? "all" : "members")} />
+          <AdminStat label="Members with logins" value={stats.members} icon={WorkspacePremiumRoundedIcon} color="secondary.main" active={memberFilter === "members"} onClick={() => setMemberFilter(memberFilter === "members" ? "all" : "members")} />
         </Grid>
         <Grid item xs={6} md={3}>
           <AdminStat label="Admins & superusers" value={stats.admins} icon={AdminPanelSettingsRoundedIcon} color="warning.main" />

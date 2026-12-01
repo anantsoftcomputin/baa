@@ -50,6 +50,7 @@ const ADMIN = [
   { text: "Manage events", icon: EditCalendarRoundedIcon, link: "/dashboard/admin?tab=events", tab: "events" },
   { text: "Website content", icon: WebRoundedIcon, link: "/dashboard/admin?tab=content", tab: "content" },
   { text: "Membership fee", icon: PriceChangeRoundedIcon, link: "/dashboard/admin?tab=membership", tab: "membership" },
+  { text: "LM register", icon: Groups2RoundedIcon, link: "/dashboard/admin?tab=lm-register", tab: "lm-register" },
   { text: "Users", icon: ManageAccountsRoundedIcon, link: "/dashboard/admin?tab=users", tab: "users" },
 ];
 

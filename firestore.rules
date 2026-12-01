@@ -34,13 +34,27 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.token.email_verified == true;
     }
 
+    function hasLifetimeMembership() {
+      let profile = userDoc().data;
+      let number = profile.get('membership_number', '');
+      let paymentId = profile.get('paymentDetails', {}).get('paymentId', '');
+      return isAuthenticated() && hasUserDoc() && profile.get('is_member', false) == true &&
+        ((number is string && number.matches('.*[^ ].*') && profile.get('membership_claimed_at', null) != null) ||
+         (paymentId is string && paymentId.matches('.*[^ ].*')));
+    }
+
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
     // Fields only an admin (or a Cloud Function using the Admin SDK) may set.
     function privilegedUserFields() {
-      return ['userRole', 'is_member', 'membershipDate', 'paymentDetails', 'followers'];
+      return ['userRole', 'is_member', 'membershipDate', 'paymentDetails', 'followers',
+              'membership_number', 'membership_source', 'membership_claimed_at', 'membership_batchyear'];
+    }
+
+    function claimFields() {
+      return ['membership_number', 'membership_source', 'membership_claimed_at', 'membership_batchyear'];
     }
 
     // A counter may move by at most one step per write.
@@ -73,12 +87,14 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        request.resource.data.get('userRole', 'User') == 'User' &&
                        request.resource.data.get('is_member', false) == false &&
-                       !request.resource.data.keys().hasAny(['membershipDate', 'paymentDetails', 'followers']);
+                       !request.resource.data.keys().hasAny(['membershipDate', 'paymentDetails', 'followers']) &&
+                       !request.resource.data.keys().hasAny(claimFields());
 
       // Admins manage membership; only Superusers may change anyone's role.
-      allow update: if (isAdmin() && (!changedKeys().hasAny(['userRole']) || isSuperuser())) ||
+      allow update: if !changedKeys().hasAny(claimFields()) &&
+                      ((isAdmin() && (!changedKeys().hasAny(['userRole']) || isSuperuser())) ||
                        (isOwner(userId) && !changedKeys().hasAny(privilegedUserFields())) ||
-                       (isAuthenticated() && !isOwner(userId) && isSelfFollowToggle());
+                       (isAuthenticated() && !isOwner(userId) && isSelfFollowToggle()));
 
       allow delete: if isAdmin();
     }
@@ -145,9 +161,10 @@ service cloud.firestore {
       allow read: if isAdmin() ||
                      (isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid));
 
-      allow create: if isEmailVerified() &&
+      allow create: if isEmailVerified() && hasLifetimeMembership() &&
                        request.resource.data.userId == request.auth.uid &&
                        registrationId == request.resource.data.eventId + '_' + request.auth.uid &&
+                       !request.resource.data.keys().hasAny(['offline_amount_paid', 'offline_receipts', 'amount_paid', 'payment_source', 'paymentId', 'paidAt']) &&
                        request.resource.data.get('payment_status', 'pending') in ['pending', 'free'] &&
                        (request.resource.data.status == 'pending_payment' ||
                         (request.resource.data.status == 'confirmed' &&
@@ -157,12 +174,24 @@ service cloud.firestore {
       // Members may cancel a registration they have not paid for.
       allow delete: if isAdmin() ||
                        (isAuthenticated() && resource.data.userId == request.auth.uid &&
-                        resource.data.get('payment_status', 'pending') != 'paid');
+                        resource.data.get('payment_status', 'pending') != 'paid' &&
+                        resource.data.get('offline_amount_paid', 0) == 0);
 
       allow update: if isAdmin();
     }
 
     // ==================== INITIATIVES ====================
+    // Personal data from historical registers is never available to members.
+    // Claims, corrections and ownership changes require the backend.
+    match /legacyMembers/{membershipNumber} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /membershipClaimAttempts/{uid} {
+      allow read, write: if false;
+    }
+
     match /initiatives/{initiativeId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();

@@ -3,7 +3,11 @@
  */
 const crypto = require("crypto");
 
-const DEFAULT_MEMBERSHIP_FEE = 2500;
+const DEFAULT_MEMBERSHIP_FEE = 4130;
+const hasLifetimeMembership = (profile) => profile?.is_member === true && (
+  (typeof profile.membership_number === "string" && profile.membership_number.trim().length > 0 && !!profile.membership_claimed_at) ||
+  (typeof profile.paymentDetails?.paymentId === "string" && profile.paymentDetails.paymentId.trim().length > 0)
+);
 const MIN_CONTRIBUTION = 1;
 const MAX_CONTRIBUTION = 1000000;
 
@@ -16,8 +20,10 @@ const toAmount = (value) => {
 const membershipFee = (settings) => toAmount(settings && settings.amount) || DEFAULT_MEMBERSHIP_FEE;
 
 /** Event registration total in rupees: base fee + per-guest fee x number of guests. */
-const eventTotal = (event, registration) => {
-  const base = toAmount(event && event.amount);
+const eventTotal = (event, registration, profile = {}) => {
+  const year = Number(profile.membership_batchyear || profile.batchyear || profile.school_graduation_year);
+  const discounted = event?.discount_after_batch && toAmount(event.discount_amount) > 0 && Number.isInteger(year) && year > Number(event.discount_after_batch);
+  const base = toAmount(discounted ? event.discount_amount : event && event.amount);
   const perGuest = toAmount(event && event.guest_amount);
   const guests = Math.max(0, parseInt((registration && registration.guest_count) || 0, 10) || 0);
   return Math.round((base + perGuest * guests) * 100) / 100;
@@ -68,6 +74,6 @@ const gatewayEndpoints = (environment = "production") => {
 };
 
 module.exports = {
-  DEFAULT_MEMBERSHIP_FEE, membershipFee, eventTotal, contributionAmount,
+  DEFAULT_MEMBERSHIP_FEE, hasLifetimeMembership, membershipFee, eventTotal, contributionAmount,
   encrypt, decrypt, validId, matchesOrder, gatewayEndpoints,
 };

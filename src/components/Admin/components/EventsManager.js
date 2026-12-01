@@ -4,6 +4,8 @@ import {
   Button,
   Chip,
   CircularProgress,
+  FormControlLabel,
+  Switch,
   Dialog,
   DialogActions,
   DialogContent,
@@ -28,6 +30,7 @@ import { getAllEvents, createEvent, updateEvent, deleteEvent, getEventRegistrati
 import { uploadEventImage } from "../../../firebase/storage";
 import { formatCurrency, formatDate, imageOf, isUpcoming } from "../../../utils/format";
 import { logAdminAction } from "../../../firebase/analytics";
+import EventScheduleEditor from "./EventScheduleEditor";
 
 const EMPTY = {
   name: "",
@@ -40,6 +43,9 @@ const EMPTY = {
   registration_deadline: "",
   amount: "",
   guest_amount: "",
+  discount_after_batch: "",
+  discount_amount: "",
+  spouse_only: false,
   imageFile: null,
 };
 
@@ -157,6 +163,8 @@ const EventsManager = () => {
   const [editingEvent, setEditingEvent] = useState(null);
   const [registrationsFor, setRegistrationsFor] = useState(null);
   const [formData, setFormData] = useState(EMPTY);
+  const [schedule, setSchedule] = useState([]);
+  const [scheduleChanged, setScheduleChanged] = useState(false);
 
   useEffect(() => {
     fetchEvents();
@@ -175,6 +183,8 @@ const EventsManager = () => {
 
   const handleOpenDialog = (event = null) => {
     setEditingEvent(event);
+    setSchedule(Array.isArray(event?.subevents) ? event.subevents.map((entry) => ({ ...entry })) : []);
+    setScheduleChanged(false);
     setFormData(
       event
         ? {
@@ -191,6 +201,7 @@ const EventsManager = () => {
   };
 
   const handleCloseDialog = () => {
+    if (saving) return;
     setOpenDialog(false);
     setEditingEvent(null);
   };
@@ -201,6 +212,7 @@ const EventsManager = () => {
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (!formData.name.trim() || !formData.start_date) {
       toast.error("Name and start date are required.");
       return;
@@ -215,6 +227,33 @@ const EventsManager = () => {
     if (formData.end_date && formData.end_date < formData.start_date) {
       toast.error("End date can't be before the start date.");
       return;
+    }
+    if ((formData.discount_after_batch || formData.discount_amount) &&
+        (!Number.isInteger(Number(formData.discount_after_batch)) || Number(formData.discount_after_batch) < 1950 ||
+         Number(formData.discount_after_batch) > new Date().getFullYear() || toNumber(formData.discount_amount) <= 0 ||
+         toNumber(formData.discount_amount) >= toNumber(formData.amount))) {
+      toast.error("Enter a valid batch cutoff and a discounted fee below the standard fee.");
+      return;
+    }
+    if (scheduleChanged) {
+      for (const [index, activity] of schedule.entries()) {
+        const fail = (message) => toast.error(`Activity ${index + 1}: ${message}`);
+        if (!activity.name?.trim()) { fail("Enter an activity name."); return; }
+        if (typeof activity.date === "string" && activity.date &&
+            (!/^\d{4}-\d{2}-\d{2}$/.test(activity.date) || !Number.isFinite(Date.parse(activity.date)))) {
+          fail("Enter a valid date."); return;
+        }
+        if ([activity.start_time, activity.end_time].some((time) => time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time))) {
+          fail("Enter valid activity times."); return;
+        }
+        if (activity.start_time && activity.end_time && activity.end_time < activity.start_time) {
+          fail("End time can't be before the start time."); return;
+        }
+        if (activity.max_participants != null && activity.max_participants !== "" &&
+            (!Number.isInteger(Number(activity.max_participants)) || Number(activity.max_participants) < 1)) {
+          fail("Maximum participants must be a positive whole number, or left empty."); return;
+        }
+      }
     }
     setSaving(true);
     try {
@@ -234,7 +273,15 @@ const EventsManager = () => {
         registration_deadline: formData.registration_deadline,
         amount: toNumber(formData.amount),
         guest_amount: toNumber(formData.guest_amount),
+        discount_after_batch: toNumber(formData.discount_after_batch) || null,
+        discount_amount: toNumber(formData.discount_amount),
+        spouse_only: !!formData.spouse_only,
         image: imageUrl,
+        // Only write the schedule when edited, preserving existing/legacy data on other edits.
+        ...(scheduleChanged ? { subevents: schedule.map((activity) => ({
+          ...activity, name: activity.name.trim(),
+          ...(activity.max_participants != null ? { max_participants: activity.max_participants === "" ? null : Number(activity.max_participants) } : {}),
+        })) } : {}),
       };
 
       if (editingEvent) {
@@ -246,7 +293,8 @@ const EventsManager = () => {
         logAdminAction("create", "event", id);
         toast.success("Event created");
       }
-      handleCloseDialog();
+      setOpenDialog(false);
+      setEditingEvent(null);
       fetchEvents();
     } catch (error) {
       console.error("Error saving event:", error);
@@ -338,6 +386,9 @@ const EventsManager = () => {
             <Grid item xs={12}>
               <TextField fullWidth label="Description" name="description" value={formData.description} onChange={handleChange} multiline minRows={4} />
             </Grid>
+            <Grid item xs={12}>
+              <EventScheduleEditor entries={schedule} disabled={saving} onChange={(entries) => { setSchedule(entries); setScheduleChanged(true); }} />
+            </Grid>
             {[
               ["start_date", "Start date", "date"],
               ["end_date", "End date", "date"],
@@ -369,7 +420,7 @@ const EventsManager = () => {
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Fee per guest"
+                label={formData.spouse_only ? "Spouse fee" : "Fee per guest"}
                 name="guest_amount"
                 value={formData.guest_amount}
                 onChange={handleChange}
@@ -377,6 +428,15 @@ const EventsManager = () => {
                 inputProps={{ inputMode: "decimal" }}
                 InputProps={{ startAdornment: <InputAdornment position="start">₹</InputAdornment> }}
               />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField fullWidth label="Discount for batches after" name="discount_after_batch" value={formData.discount_after_batch} onChange={handleChange} helperText="For example, 2010 means 2011 onwards" inputProps={{ inputMode: "numeric" }} />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField fullWidth label="Discounted alumnus fee" name="discount_amount" value={formData.discount_amount} onChange={handleChange} helperText="Leave empty when no batch discount applies" inputProps={{ inputMode: "decimal" }} />
+            </Grid>
+            <Grid item xs={12}>
+              <FormControlLabel control={<Switch checked={formData.spouse_only} onChange={(e) => setFormData((f) => ({ ...f, spouse_only: e.target.checked }))} />} label="Allow one spouse instead of multiple guests" />
             </Grid>
             <Grid item xs={12}>
               <Stack direction="row" spacing={2} alignItems="center">
@@ -392,7 +452,7 @@ const EventsManager = () => {
           </Grid>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCloseDialog} color="inherit">
+          <Button onClick={handleCloseDialog} color="inherit" disabled={saving}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} variant="contained" disabled={saving}>

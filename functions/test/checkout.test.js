@@ -72,6 +72,8 @@ const response = () => ({
 });
 
 test("checkout lifecycle and failure boundaries", async (t) => {
+  // Historical fixtures exercise a configured fee independently of today's default.
+  docs.set("websiteContent/membership", { amount: 2500 });
   docs.set("users/user1", { username: "Alumnus", is_member: false });
   let checkout;
   await t.test("authentication and reference validation", async () => {
@@ -170,6 +172,16 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal([...docs.keys()].filter((p) => p.startsWith("contributions/")).length, 1);
     assert.deepEqual(docs.get("initiatives/fund1").raised_amount, { increment: 2500 });
   });
+  await t.test("event checkout rejects non-members and members who have not claimed", async () => {
+    docs.set("events/gated", { amount: 500 });
+    docs.set("eventRegistrations/gated_unclaimed", { eventId: "gated", userId: "unclaimed", guest_count: 0, guests: [], payment_status: "pending" });
+    for (const profile of [{ is_member: false }, { is_member: true }, { is_member: true, membership_number: "LM-1" }]) {
+      docs.set("users/unclaimed", profile);
+      await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "gated_unclaimed" }, "unclaimed")), {
+        code: "failed-precondition", message: "Claim your lifetime membership or become a member before registering for an event.",
+      });
+    }
+  });
   await t.test("event fee comes from event and purchased guests survive cancellation", async () => {
     docs.set("events/event1", { name: "Reunion", amount: 500, guest_amount: 250 });
     docs.set("eventRegistrations/event1_user1", { eventId: "event1", userId: "user1", guest_count: 2, guests: [{ name: "Guest A" }, { name: "Guest B" }], payment_status: "pending", total_amount: 1 });
@@ -186,6 +198,25 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal(reg.total_amount, 1000);
     assert.equal(reg.amount_paid, 1000);
     await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "event1_user1" })), { code: "failed-precondition" });
+  });
+
+  await t.test("reunion prices use server profile and retain offline credit when settled", async () => {
+    docs.set("events/reunion", { amount: 10000, guest_amount: 5000, discount_after_batch: 2010, discount_amount: 7000, spouse_only: true });
+    docs.set("users/reunionuser", { batchyear: 2011, is_member: true, membership_number: "LM-1", membership_claimed_at: { seconds: 1 } });
+    docs.set("eventRegistrations/reunion_reunionuser", { eventId: "reunion", userId: "reunionuser", guest_count: 1, guests: [{ name: "Spouse" }], payment_status: "pending", total_amount: 1, offline_amount_paid: 5870, batchyear: 1984 });
+    const order = await handlers.createPaymentOrder(request({ purpose: "event", refId: "reunion_reunionuser", amount: 1 }, "reunionuser"));
+    const fields = new URLSearchParams(decrypt(order.encRequest, key));
+    assert.equal(fields.get("amount"), "6130.00");
+    apiResult = api(order, { order_amt: 6130, reference_no: "reunionpayment" });
+    await handlers.verifyPayment(request({ orderId: order.orderId }, "reunionuser"));
+    const reg = docs.get("eventRegistrations/reunion_reunionuser");
+    assert.equal(reg.total_amount, 12000);
+    assert.equal(reg.amount_paid, 12000);
+    assert.equal(reg.offline_amount_paid, 5870);
+  });
+  await t.test("forged guest count cannot underpay a spouse fee", async () => {
+    docs.set("eventRegistrations/reunion_otheruser", { eventId: "reunion", userId: "otheruser", guest_count: 0, guests: [{ name: "Spouse" }], payment_status: "pending" });
+    await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "reunion_otheruser" }, "otheruser")), { code: "failed-precondition" });
   });
 
   await t.test("server notification recovers a payment using order_curr and is idempotent", async () => {

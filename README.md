@@ -160,3 +160,157 @@ Both Netlify and Firebase Hosting serve `build/` with an SPA rewrite. Deep links
 | `contactSubmissions`, `feedback` | Public forms; only admins can read them |
 
 Older documents that use `school_graduation_year`, `image` or `author` are still read correctly.
+
+## Transactional alumni emails
+
+Automated emails use `support@bhavansalumniassociation.org` through GoDaddy
+Professional Email SMTP (`smtpout.secureserver.net:465`, TLS). The mailbox password
+is stored as the `SMTP_PASSWORD` Secret Manager secret and is bound only to the
+delivery worker. Never put it in frontend configuration or commit it to the repo.
+The settings follow [GoDaddy's SMTP documentation](https://www.godaddy.com/help/set-up-third-party-plugins-or-websites-using-smtp-settings-42788).
+
+- `recordFirstLogin`: the verified sign-in listener queues one welcome email per
+  user. Existing users receive it on their next sign-in after this feature launches;
+  refreshing or signing in again does not queue another welcome.
+- `emailPaymentReceipt`: completed production payments queue contribution and paid
+  membership receipts. Test and incomplete payments do not send receipts.
+- `emailEventRegistration`: a new registration queues a pending-payment or confirmed
+  email as appropriate. Successful payment queues a confirmation. Both include the
+  event's complete programme for every day, guests, venue, fees and registration ID.
+- `processAlumniEmails`: every five minutes, generates reminders from 08:00 IST and
+  processes up to 20 due jobs. Confirmed registrations receive reminders three days
+  before, one day before, and on each event day. Cancelled, rescheduled or expired
+  reminder jobs are skipped; the latest event schedule is loaded at delivery time.
+
+Emails use responsive table layouts, inline styles, a mobile breakpoint, escaped
+content and plain-text alternatives. Recipient addresses are read from verified
+Firebase Authentication accounts, never from client-editable profile email fields.
+No historic payment or registration backfill runs on deployment.
+
+`emailOutbox`, `emailDailyUsage` and `emailReminderRuns` are private backend collections
+covered by the default-deny rules. Queue entries record `queued`, `sending`, `sent`,
+`skipped`, or `failed`, with sanitized failure codes and attempt counts. Retries use
+backoff up to six attempts. Delivery leases and deterministic message IDs reduce
+duplicates; SMTP acceptance followed by an interrupted status write can still cause
+a duplicate because SMTP does not provide exactly-once delivery. Payment settlement,
+registration and login do not wait for email delivery.
+
+The worker reserves at most **450 delivery attempts per IST calendar day**, leaving
+headroom under the [500-per-day Professional Email SMTP quota](https://www.godaddy.com/en-uk/help/professional-email-powered-by-titan-account-limitations-31970).
+Excess jobs wait until the next day; expired reminders are skipped. Sending from
+other clients also uses the mailbox's provider quota. Confirm the purchased plan's
+allowance before increasing this limit or sending to a larger audience.
+
+Set `EMAIL_ENABLED=false` in `functions/.env` and redeploy `processAlumniEmails` to
+pause delivery while continuing to queue new transactions. Enable it with `true`.
+To change the password, update `SMTP_PASSWORD` in Secret Manager and redeploy the
+worker. Preview templates locally with `node scripts/preview-emails.js`; previews
+are written under ignored `private-data/email-previews/`. Adding `--send` requires
+`SMTP_PASSWORD` in the process environment and sends clearly labelled previews only
+to the association's support mailbox. The backend-only `smtp_test` queue type also
+sends exclusively to that mailbox for production delivery checks.
+
+Release the four email functions listed above, then publish the frontend to the
+existing Netlify site. These functions do not modify the payment gateway's VPC or
+payment functions. Validate with the backend, frontend, rules/integration tests and
+production build; use only a support-mailbox test for a live send check.
+
+**27 November 2026:** Deployed all four email functions in `asia-south1` on
+`stationachyut`; all report `ACTIVE`. Eventarc's initial service-agent permission
+propagation required a retry when creating the payment and registration triggers.
+The scheduled worker returned HTTP 200 and sent a backend-only SMTP setup test;
+the four template previews and the production setup test were confirmed in the
+support mailbox's inbox. The callable rejects unsigned requests with HTTP 401.
+Published the first-login integration to Netlify (`6b097fddb7a3a111cc6001eb`).
+Validation passed: 34 backend tests, 40 rules/integration tests, 40 frontend tests,
+and the production build. No real payment, contribution, or registration was
+created for these checks.
+
+## Existing lifetime members and reunion pricing
+
+Existing members sign in with Google or the usual verified-email registration, then open
+**Dashboard → Membership → Claim my LM account**. Entering an LM number shows the
+registered name and batch. If a phone is recorded, the member enters that registered
+phone to claim. If the phone is missing, the member confirms the name and batch and
+supplies a phone and contact email. The backend reserves ownership in a Firestore transaction and copies the
+registered name, batch, phone and membership information to the existing login.
+It preserves the authentication email and role. One login can claim one LM account;
+one LM account can belong to one login. No password accounts are created by importing.
+
+The private `legacyMembers/{LM-number}` register is readable only by administrators.
+Clients cannot write it or forge the linked membership fields. Claims require a
+verified login and allow five attempts per login per 15-minute window. There is no
+SMS OTP: matching the supplied LM number and registered phone is the claim check for
+records with a phone. Missing-phone records require explicit confirmation and valid
+contact details; these are saved to the register atomically with the claim. The supplied
+contact email is saved as the profile's alternative email when different from the
+sign-in email. Lookup returns no private contact details and shares the claim attempt
+limit. Records disabled solely for `missing_phone` can be completed this way; missing
+or placeholder names still need an administrator's correction in **Admin panel → LM register**.
+Claimed records cannot be reassigned there.
+
+Prepare the source files locally (the output contains personal data and is gitignored):
+
+```bash
+python3 -m pip install -r scripts/import-requirements.txt
+python3 scripts/prepare-members.py --pdf '/path/to/LM list.pdf' --workbook '/path/to/member fees.xlsx'
+node scripts/import-members.js --project YOUR_PROJECT --input private-data/members.json
+# Review private-data/members-review.csv and the dry-run summary, then:
+node scripts/import-members.js --project YOUR_PROJECT --input private-data/members.json --apply
+```
+
+The PDF serial-to-LM mapping was explicitly confirmed by the association owner.
+The supplied PDF and workbook reconcile to **648 unique LM numbers**, including the
+overlapping LM-473. There are **41 claim-ready records**, **607 missing phones**,
+and **47 placeholder names**. Incomplete records are imported with claiming disabled.
+The LM-648 receipt matches the spreadsheet. Sources and historical fees are preserved;
+names are not used to deduplicate different LM numbers.
+
+The importer uses Application Default Credentials, or `--gcloud-auth` for the active
+gcloud login. It is create-only for member records and preserves all existing claims
+and administrator corrections on reruns. `--event-id ID` selects the reunion explicitly;
+otherwise it reuses the single event starting on 2027-01-16, failing if ambiguous.
+It sets the current lifetime membership fee to **₹4,130** and the reunion to **₹10,000**
+per alumnus, **₹7,000 for batches 2011 onwards**, and **₹5,000 for one spouse**.
+The backend calculates checkout prices from the stored profile; a claimed member's
+imported batch takes precedence over their editable profile batch.
+
+Three ₹10,000 offline reunion receipts and one ₹5,870 payment are retained. Claiming
+links those receipts to the user's reunion registration. A full payment confirms
+registration; a partial payment is credited and checkout charges the remaining balance.
+Registrations with offline credit cannot be cancelled by the member, so the credit is
+not lost. Already-paid online registrations are preserved for administrator review.
+
+Validate with `npm run test:functions`, `npm run test:rules` (includes real concurrent
+claim transactions), `CI=true npm test -- --watchAll=false --runInBand`, and `npm run build`.
+For release, deploy Firestore rules plus `lookupLifetimeMembership`, `claimLifetimeMembership`, `updateLegacyMember`,
+`createPaymentOrder`, `ccavenueResponse`, `ccavenueNotification` and `verifyPayment`, then
+publish the rebuilt frontend to its existing Netlify host. Retain the payment functions'
+existing VPC settings. The claim endpoints do not use gateway credentials or that VPC.
+
+**25 November 2026:** Imported and verified LM-1 through LM-648 on `stationachyut`.
+Reused the existing `ALUMNI MEET 2.0` event (`kAd06ZJpy8mV6ZsnhIbk`), preserving its
+content and attaching the offline receipts to that event. Deployed the updated
+Firestore rules. All 29 backend, 28 frontend, and 26 emulator/rules/integration tests
+passed, and the production build succeeded. After the account owner restored billing
+and the restoration propagated through Secret Manager and Artifact Registry, deployed
+all six functions successfully in `asia-south1`: `claimLifetimeMembership`,
+`updateLegacyMember`, `createPaymentOrder`, `ccavenueResponse`, `ccavenueNotification`
+and `verifyPayment`. All report `ACTIVE`. Corrected the callable services' invocation
+policies left by the interrupted first deployment; Firebase authentication remains
+required inside both membership handlers. Payment VPC routing remains `baa-payments`
+with `ALL_TRAFFIC`.
+
+Published the frontend to the existing Netlify site `baa-baroda` at
+https://bhavansalumniassociation.org (deploy `6b06f2dc376413ae9c62d6f5`). Live checks
+confirmed the homepage, membership route and admin register route serve the new
+`main.47943252.js` bundle. All four callable endpoints reject unsigned requests with
+HTTP 401; both gateway callback endpoints reject GET with HTTP 405; anonymous access
+to the LM register is denied with HTTP 403. These release checks did not initiate a
+payment or claim any real member's account. Members can claim from **Dashboard →
+Membership**; administrators complete missing records in **Admin panel → LM register**.
+
+The admin sidebar links directly to **LM register**. The Users page lists website
+logins and includes a link to the imported register; the Membership overview shows
+the LM register total separately from members with website logins. Imported members
+remain in the register before they sign in or claim their membership.

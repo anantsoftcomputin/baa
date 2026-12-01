@@ -2,6 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase/config";
 import { getUserProfile, updateUserProfile } from "../firebase/firestore";
+import { recordFirstLogin } from "../firebase/emails";
+
+import { hasLifetimeMembership } from "../utils/membership";
 
 const AuthContext = createContext({});
 
@@ -42,6 +45,8 @@ export const AuthProvider = ({ children }) => {
             }
             setCurrentUser(user);
             setUserProfile(profile);
+            // Welcome delivery is deduplicated on the backend and never blocks sign-in.
+            if (profile) recordFirstLogin().catch(() => {});
 
             // Keep the stored flag in sync once the user has clicked the verification link.
             if (profile && user.emailVerified && profile.emailVerified === false) {
@@ -55,8 +60,10 @@ export const AuthProvider = ({ children }) => {
         } catch (err) {
           console.error("Error in auth state change:", err);
           setError(err.message);
-          // Still let a verified user in if only the profile read failed.
-          if (user && isVerified(user)) setCurrentUser(user);
+          // Keep the session available, but never reuse another account's membership
+          // when loading this profile fails. Membership access must fail closed.
+          setUserProfile(null);
+          setCurrentUser(user && isVerified(user) ? user : null);
         } finally {
           setLoading(false);
         }
@@ -94,6 +101,7 @@ export const AuthProvider = ({ children }) => {
     refreshUserProfile,
     isAuthenticated: !!currentUser,
     isMember: userProfile?.is_member || false,
+    hasMembershipAccess: hasLifetimeMembership(userProfile),
     userRole: role,
     isAdmin: role === "Admin" || role === "Superuser",
     isSuperuser: role === "Superuser",

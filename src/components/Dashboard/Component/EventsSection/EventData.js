@@ -40,14 +40,14 @@ import { eventPath } from "../../../LandingPage/Component/Content/Events";
 
 const MAX_GUESTS = 10;
 
-const RegisterDialog = ({ open, onClose, event, onSubmit, busy }) => {
+const RegisterDialog = ({ open, onClose, event, profile, onSubmit, busy }) => {
   const [guests, setGuests] = useState([]);
 
   useEffect(() => {
     if (open) setGuests([]);
   }, [open]);
 
-  const total = eventRegistrationTotal(event, guests.filter((g) => g.name.trim()).length);
+  const total = eventRegistrationTotal(event, guests.filter((g) => g.name.trim()).length, profile);
   const guestFee = parseFloat(event.guest_amount) || 0;
 
   const setGuest = (i, key, value) => setGuests((list) => list.map((g, idx) => (idx === i ? { ...g, [key]: value } : g)));
@@ -64,9 +64,9 @@ const RegisterDialog = ({ open, onClose, event, onSubmit, busy }) => {
       <DialogContent dividers>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Box>
-            <Typography variant="subtitle1">Bringing guests?</Typography>
+            <Typography variant="subtitle1">{event.spouse_only ? "Bringing your spouse?" : "Bringing guests?"}</Typography>
             <Typography variant="body2" color="text.secondary">
-              {guestFee > 0 ? `${formatCurrency(guestFee)} per guest` : "Family and friends are welcome."}
+              {guestFee > 0 ? `${formatCurrency(guestFee)} ${event.spouse_only ? "for your spouse, including GST for both days" : "per guest"}` : "Family and friends are welcome."}
             </Typography>
           </Box>
           <Stack direction="row" alignItems="center" spacing={1}>
@@ -82,7 +82,7 @@ const RegisterDialog = ({ open, onClose, event, onSubmit, busy }) => {
             <IconButton
               aria-label="Add guest"
               onClick={() => setGuests((g) => [...g, { name: "", phone: "" }])}
-              disabled={guests.length >= MAX_GUESTS}
+              disabled={guests.length >= (event.spouse_only ? 1 : MAX_GUESTS)}
               sx={{ border: "1px solid", borderColor: "divider" }}
             >
               <AddRoundedIcon fontSize="small" />
@@ -93,7 +93,7 @@ const RegisterDialog = ({ open, onClose, event, onSubmit, busy }) => {
           <Stack spacing={1.5} sx={{ mt: 2.5 }}>
             {guests.map((g, i) => (
               <Stack key={i} direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField size="small" label={`Guest ${i + 1} name`} value={g.name} onChange={(e) => setGuest(i, "name", e.target.value)} fullWidth required />
+                <TextField size="small" label={event.spouse_only ? "Spouse name" : `Guest ${i + 1} name`} value={g.name} onChange={(e) => setGuest(i, "name", e.target.value)} fullWidth required />
                 <TextField size="small" label="Phone (optional)" value={g.phone} onChange={(e) => setGuest(i, "phone", e.target.value)} fullWidth inputProps={{ inputMode: "tel" }} />
               </Stack>
             ))}
@@ -126,7 +126,7 @@ const EventData = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { eventName } = useParams();
-  const { currentUser, userProfile, displayName } = useAuth();
+  const { currentUser, userProfile, displayName, hasMembershipAccess } = useAuth();
   const [event, setEvent] = useState(null);
   const [registration, setRegistration] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -157,6 +157,10 @@ const EventData = () => {
   }, [stateId, eventName, loadRegistration]);
 
   const pay = async (registrationId) => {
+    if (!hasMembershipAccess) {
+      navigate("/dashboard/membership");
+      return;
+    }
     const result = await startPayment({
       purpose: "event",
       refId: registrationId,
@@ -170,9 +174,13 @@ const EventData = () => {
   };
 
   const handleRegister = async (guests) => {
+    if (!hasMembershipAccess) {
+      navigate("/dashboard/membership");
+      return;
+    }
     setBusy(true);
     try {
-      const { id, free } = await registerForEvent(event, { uid: currentUser.uid, username: displayName, email: currentUser.email }, { guests });
+      const { id, free } = await registerForEvent(event, { ...userProfile, uid: currentUser.uid, username: displayName, email: currentUser.email }, { guests });
       logEventRegistered(event.id, event.name);
       setDialogOpen(false);
       if (free) {
@@ -244,6 +252,7 @@ const EventData = () => {
   const closed = deadline && deadline.setHours(23, 59, 59, 999) < Date.now();
 
   const aside = (() => {
+    if (!hasMembershipAccess) return <Alert severity="info">Claim your lifetime membership or become a member to register for events.</Alert>;
     if (registration?.status === "confirmed") {
       return (
         <Stack spacing={1.5}>
@@ -262,14 +271,17 @@ const EventData = () => {
     if (registration?.status === "pending_payment") {
       return (
         <Stack spacing={1.25}>
-          <Alert severity="warning">Your spot is reserved — complete payment of {formatCurrency(registration.total_amount)} to confirm.</Alert>
+          <Alert severity="warning">
+            {registration.offline_amount_paid > 0 && `${formatCurrency(registration.offline_amount_paid)} received offline. `}
+            Complete payment of {formatCurrency(Math.max(0, eventRegistrationTotal(event, registration.guest_count, userProfile) - (registration.offline_amount_paid || 0)))} to confirm.
+          </Alert>
           <Button size="large" variant="contained" onClick={handleCompletePayment} disabled={busy}>
             {busy ? "Opening checkout…" : "Complete payment"}
           </Button>
           <PaymentTermsNote sx={{ mt: 0 }} />
-          <Button color="inherit" onClick={handleCancel} disabled={busy}>
+          {!(registration.offline_amount_paid > 0) && <Button color="inherit" onClick={handleCancel} disabled={busy}>
             Cancel registration
-          </Button>
+          </Button>}
         </Stack>
       );
     }
@@ -296,8 +308,8 @@ const EventData = () => {
       <Typography variant="h3" component="h1" sx={{ mb: 4 }}>
         {event.name || event.title}
       </Typography>
-      <EventDetails event={event} aside={aside} />
-      <RegisterDialog open={dialogOpen} onClose={() => setDialogOpen(false)} event={event} onSubmit={handleRegister} busy={busy} />
+      <EventDetails event={event} aside={aside} profile={userProfile} />
+      <RegisterDialog open={dialogOpen} onClose={() => setDialogOpen(false)} event={event} profile={userProfile} onSubmit={handleRegister} busy={busy} />
     </>
   );
 };

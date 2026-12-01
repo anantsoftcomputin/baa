@@ -15,12 +15,12 @@ export const ProtectedRoute = ({ children }) => {
 
 /** Requires an alumni member; others are sent to the membership page. */
 export const MemberRoute = ({ children }) => {
-  const { currentUser, userProfile, loading } = useAuth();
+  const { currentUser, hasMembershipAccess, loading } = useAuth();
   const location = useLocation();
 
   if (loading) return <FullPageLoader />;
   if (!currentUser) return <Navigate to="/login" state={{ from: location }} replace />;
-  if (!userProfile?.is_member) return <Navigate to="/becomemember" replace />;
+  if (!hasMembershipAccess) return <Navigate to="/becomemember" replace />;
   return children;
 };
 

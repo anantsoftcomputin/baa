@@ -13,6 +13,7 @@ import Footers from "./components/LandingPage/Component/Footer/Footers";
 import BottomNav from "./components/LandingPage/Component/Navbar/BottomNav";
 import LandingPage from "./components/LandingPage/LandingPage";
 import NotFound from "./components/common/NotFound";
+import MembershipGate from "./components/common/MembershipGate";
 
 // Public pages (split into their own chunks)
 const Event = lazy(() => import("./components/LandingPage/Component/EventPage/Event"));
@@ -85,62 +86,64 @@ function App() {
         <ToastContainer position="top-center" autoClose={3500} newestOnTop theme="light" />
         <ScrollToTop />
         <Suspense fallback={<FullPageLoader />}>
-          <Routes>
-            <Route path="/admin" element={<Navigate to="/dashboard/admin" replace />} />
-            <Route path="/becomemember" element={<Navigate to="/dashboard/membership" replace />} />
+          <MembershipGate>
+            <Routes>
+              <Route path="/admin" element={<Navigate to="/dashboard/admin" replace />} />
+              <Route path="/becomemember" element={<Navigate to="/dashboard/membership" replace />} />
 
-            <Route element={<PublicLayout />}>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/events" element={<Event />} />
-              <Route path="/events/:eventName/:slug?" element={<EventData />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-              <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-              <Route path="/forgotPassword" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
-              <Route path="/Blogs" element={<Blogs />} />
-              <Route path="/Blogs/:BlogId" element={<BlogDetails />} />
-              <Route path="/Gallery" element={<Gallery />} />
-              <Route path="/privacy-policy" element={<PrivacyPolicy />} />
-              <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
-              <Route path="/refund-policy" element={<RefundPolicy />} />
-              {/* Aliases, including the old /Terms and /Privacy links */}
-              <Route path="/Privacy" element={<Navigate to="/privacy-policy" replace />} />
-              <Route path="/Terms" element={<Navigate to="/terms-and-conditions" replace />} />
-              <Route path="/user-agreement" element={<Navigate to="/terms-and-conditions" replace />} />
-              <Route path="/cancellation-and-refund-policy" element={<Navigate to="/refund-policy" replace />} />
-              <Route path="*" element={<NotFound />} />
-            </Route>
+              <Route element={<PublicLayout />}>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/events" element={<Event />} />
+                <Route path="/events/:eventName/:slug?" element={<EventData />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+                <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+                <Route path="/forgotPassword" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+                <Route path="/Blogs" element={<Blogs />} />
+                <Route path="/Blogs/:BlogId" element={<BlogDetails />} />
+                <Route path="/Gallery" element={<Gallery />} />
+                <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
+                <Route path="/refund-policy" element={<RefundPolicy />} />
+                {/* Aliases, including the old /Terms and /Privacy links */}
+                <Route path="/Privacy" element={<Navigate to="/privacy-policy" replace />} />
+                <Route path="/Terms" element={<Navigate to="/terms-and-conditions" replace />} />
+                <Route path="/user-agreement" element={<Navigate to="/terms-and-conditions" replace />} />
+                <Route path="/cancellation-and-refund-policy" element={<Navigate to="/refund-policy" replace />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
 
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Dashboard />} />
-              <Route path="addEvents" element={<EventSection />} />
-              <Route path="event/:eventName/*" element={<DashboardEventData />} />
-              <Route path="followingPost" element={<PostsByFollowing />} />
-              <Route path="addInitiatives" element={<InitiativesSection />} />
-              <Route path="addInitiatives/:InitiativeId" element={<DashboardInitiativesData />} />
-              <Route path="userProfile" element={<Profile />} />
-              <Route path="userProfile/:UserId" element={<CheckUser />} />
-              <Route path="updateProfile" element={<UserProfile />} />
-              <Route path="changePassword" element={<ChangePassword />} />
-              <Route path="batchmates" element={<Batchmate />} />
-              <Route path="payment-result" element={<PaymentResult />} />
-              <Route path="membership" element={<Membership />} />
-              <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
-              <Route path="add-achievement" element={adminRedirect("achievements")} />
-              <Route path="add-testimonial" element={adminRedirect("testimonials")} />
-              <Route path="add-committee" element={adminRedirect("committee")} />
-              <Route path="add-blog" element={adminRedirect("blogs")} />
-              <Route path="add-gallery" element={adminRedirect("gallery")} />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Route>
-          </Routes>
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <DashboardLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<Dashboard />} />
+                <Route path="addEvents" element={<EventSection />} />
+                <Route path="event/:eventName/*" element={<DashboardEventData />} />
+                <Route path="followingPost" element={<PostsByFollowing />} />
+                <Route path="addInitiatives" element={<InitiativesSection />} />
+                <Route path="addInitiatives/:InitiativeId" element={<DashboardInitiativesData />} />
+                <Route path="userProfile" element={<Profile />} />
+                <Route path="userProfile/:UserId" element={<CheckUser />} />
+                <Route path="updateProfile" element={<UserProfile />} />
+                <Route path="changePassword" element={<ChangePassword />} />
+                <Route path="batchmates" element={<Batchmate />} />
+                <Route path="payment-result" element={<PaymentResult />} />
+                <Route path="membership" element={<Membership />} />
+                <Route path="admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+                <Route path="add-achievement" element={adminRedirect("achievements")} />
+                <Route path="add-testimonial" element={adminRedirect("testimonials")} />
+                <Route path="add-committee" element={adminRedirect("committee")} />
+                <Route path="add-blog" element={adminRedirect("blogs")} />
+                <Route path="add-gallery" element={adminRedirect("gallery")} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Route>
+            </Routes>
+          </MembershipGate>
         </Suspense>
       </ThemeProvider>
     </AuthProvider>
