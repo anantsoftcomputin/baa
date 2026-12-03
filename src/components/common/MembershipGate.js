@@ -39,7 +39,7 @@ export default function MembershipGate({ children }) {
         disableEscapeKeyDown PaperProps={{ sx: { borderRadius: 3, m: { xs: 1.5, sm: 4 }, width: "100%" } }}
         BackdropProps={{ sx: { bgcolor: "rgba(18, 35, 45, 0.45)" } }}>
         <DialogTitle id="membership-gate-title" sx={{ pb: 1 }}>
-          {checkingPayment ? "Membership payment status" : "Claim your lifetime membership"}
+          {checkingPayment ? "Membership payment status" : "Become an alumni member"}
         </DialogTitle>
         <DialogContent>
           <Typography color="text.secondary" sx={{ mb: 3 }}>

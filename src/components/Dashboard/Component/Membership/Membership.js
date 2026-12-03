@@ -79,7 +79,7 @@ export const MembershipCard = () => {
         Become an alumni member
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-        One payment of <strong>{formatCurrency(settings.amount)}</strong> — yours for life.
+        Membership fee : <strong>{formatCurrency(settings.amount)}</strong> (inclusive of GST)
       </Typography>
       <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
         <Button variant="contained" onClick={purchase} disabled={paying}>
