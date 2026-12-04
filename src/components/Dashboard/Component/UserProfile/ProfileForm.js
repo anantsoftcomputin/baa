@@ -20,6 +20,7 @@ import { uploadProfilePicture } from "../../../../firebase/storage";
 import { logProfileUpdated } from "../../../../firebase/analytics";
 import DashboardHeader from "../../../common/DashboardHeader";
 import UserAvatar from "../../../common/UserAvatar";
+import { paymentProfileErrors } from "../../../../utils/paymentProfile";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -96,7 +97,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
   const set = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
   const validate = () => {
-    const next = {};
+    const next = paymentProfileErrors({ ...form, email: userProfileData.email || currentUser?.email });
     if (!form.username.trim() || form.username.trim().length < 3) next.username = "Please enter your name (at least 3 characters).";
     const y = parseInt(form.batchyear, 10);
     if (form.batchyear && (!Number.isFinite(y) || y < 1950 || y > CURRENT_YEAR)) next.batchyear = `Enter a year between 1950 and ${CURRENT_YEAR}.`;
@@ -128,6 +129,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
     try {
       const updates = Object.fromEntries(TEXT_FIELDS.map((f) => [f, (form[f] || "").trim()]));
       updates.batchyear = parseInt(form.batchyear, 10) || null;
+      if (currentUser?.email) updates.email = currentUser.email;
       updates.is_mentor = form.is_mentor;
       updates.show_email = form.show_email;
       updates.show_phone = form.show_phone;
@@ -242,16 +244,16 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Contact" description="Your address is only visible to you. Choose below whether others see your email and phone.">
+        <Section title="Contact" description="Your postal address is required for billing. Choose below whether your profile displays your email and phone.">
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
-              {tf("phone_number", "Phone", { inputProps: { inputMode: "tel" } })}
+              {tf("phone_number", "Phone", { required: true, inputProps: { inputMode: "tel" } })}
             </Grid>
             <Grid item xs={12} sm={6}>
               {tf("alternative_email", "Alternate email", { type: "email" })}
             </Grid>
             <Grid item xs={12}>
-              {tf("street_address", "Street address")}
+              {tf("street_address", "Complete postal address", { required: true, multiline: true, minRows: 2, helperText: "Include street, city, state, country and postal code. Required before payment." })}
             </Grid>
             <Grid item xs={12} sm={6}>
               {tf("city", "City")}

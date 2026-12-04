@@ -31,6 +31,8 @@ Demo logins (password `Password123!`): `admin@baa.test` (Superuser), `office@baa
 | Command | What it does |
 |---|---|
 | `npm start` / `npm run build` | Dev server / production build |
+| `npm run build:deploy` | Production build retaining two preceding releases' static assets |
+| `npm run deploy:netlify` | Build with asset retention and publish the existing BAA Netlify site |
 | `npm test` | Unit and component tests (Jest) |
 | `npm run test:rules` | Firestore security-rules tests (starts the emulator) |
 | `npm run test:functions` | Payment logic tests |
@@ -88,7 +90,11 @@ Credentials are **backend only**. Root `.env` contains public React configuratio
 
 Set `CCAVENUE_ENV=production` for live checkout (`secure.ccavenue.com`) and status requests (`api.ccavenue.com`). Set `CCAVENUE_ENV=test` for checkout on `test.ccavenue.com` and status requests on `apitest.ccavenue.com`. Use matching MARS credentials, including the working key, for the selected environment. The local configuration remains `production` as requested.
 
-Test checkouts record `test_paid` orders and `test_completed` payments, show an explicit test result, and never grant real membership, event registrations or contributions. Use an isolated Firebase project for staging. Each order records its environment; a pending order cannot be verified using credentials switched to another environment. Verify pending orders before switching credentials or switch back to their environment to reconcile them.
+Website membership numbers start at **LM-1001**. On 2 December 2026, the four confirmed production website membership payments of ₹4,130 were assigned LM-1001 through LM-1004 in payment-confirmation date order, replacing the previous reservation for manual entries. The live `counters/lifetimeMembership.lastNumber` counter was set to 1004, leaving **LM-1005** as the next available number. The payment fulfilment code advances this private counter atomically; do not reset or delete it after numbers have been issued. Concurrent payments and repeated callbacks cannot issue the same number or renumber an existing member. Members can see their number on the Membership page and dashboard card.
+
+`scripts/backfill-membership-numbers.py` performs a dry-run by default; it requires explicit `--project`, `--account` and `--audit-file` arguments. `--apply` commits assignments, the sequence counter and a private `membershipNumberMigrations` audit entry together in one Firestore transaction. It requires matching completed production ₹4,130 membership payment/order records, sorts by recorded payment-confirmation timestamp, uses each member's first matching payment, and refuses conflicting legacy/member numbers. The local audit file retains the pre-update snapshot; keep it private. Issued invoices with conflicting LM numbers require review rather than silent alteration.
+
+Test checkouts record `test_paid` orders and `test_completed` payments, show an explicit test result, and never grant real membership, event registrations or contributions or consume LM numbers. Use an isolated Firebase project for staging. Each order records its environment; a pending order cannot be verified using credentials switched to another environment. Verify pending orders before switching credentials or switch back to their environment to reconcile them.
 
 To enable live payments (Firebase Blaze plan required):
 
@@ -126,6 +132,12 @@ Membership pricing is managed in **Admin panel → Website content → Membershi
 
 `netlify.toml` already has the build command, the publish folder, the SPA redirect that keeps deep links working, and caching headers.
 
+Use `npm run build:deploy` for Netlify releases. After building, `scripts/retain-deploy-assets.mjs` reads the public production asset manifest and history and copies the two preceding releases' static assets into `build/`. This lets open tabs continue loading their original lazy chunks after a deployment. The retention step rejects HTML masquerading as JavaScript and stops the deployment if required assets cannot be fetched. Ordinary local builds remain available through `npm run build`.
+
+Missing `/static/*` files return a real 404 before the SPA catch-all. Responses revalidate rather than caching missing-asset HTML for a year. The root error boundary refreshes once on a chunk-loading error, with a session guard against reload loops and a manual refresh fallback. Test recovery with `CI=true npm test -- --watchAll=false --runInBand src/utils/chunkRecovery.test.js` and retention with `node --test scripts/retain-deploy-assets.test.mjs`.
+
+**Chunk recovery release (2 December 2026):** Netlify deploy `6b0fecf0ed6a9dd178f1675d` restored the older `main.a134e918.js` runtime and its lazy chunks, retaining 33 static assets from the two preceding releases. Verified the three reported missing chunk URLs return HTTP 200 JavaScript with matching file hashes, the live app routes serve the new bundle, and a nonexistent static asset returns HTTP 404 with `Cache-Control: no-cache`. Six recovery tests and three asset-retention tests passed; the production build succeeded. Browsers that cached the previous HTML fallback as an immutable script response need a one-time hard refresh.
+
 1. Netlify → **Add new site → Import an existing project** → pick the GitHub repo. The build settings are read from `netlify.toml`.
 2. Environment variables are optional: the app falls back to the production Firebase config. To set them explicitly, copy the `REACT_APP_*` values from `.env.example` into Site settings → Environment variables.
 3. **Required:** Firebase console → Authentication → Settings → **Authorized domains** → add your Netlify domain (e.g. `your-site.netlify.app` and any custom domain). Without this, Google sign-in and email links fail on the new domain.
@@ -146,6 +158,14 @@ Both Netlify and Firebase Hosting serve `build/` with an SPA rewrite. Deep links
 
 ## Data model (Firestore)
 
+Registration requires full name, batch year, phone, email and a complete postal address. Google signups and existing accounts can fill missing details inside the membership gate; members can update them from Edit profile. All online checkout purposes enforce these details again on the server, before creating an order. Orders and successful payments retain a billing snapshot.
+
+**Admin → Finance** (`/dashboard/admin?tab=finance`) lists member accounts, online orders/payments, recorded offline event credits and invoices. Search by name, email, LM number or payment reference; filter payment status, purpose, environment and dates (IST), export CSV, and check unresolved orders against the gateway. Online receipts are merged with orders to avoid double counting. Offline credits are shown separately; unclaimed legacy records remain in the LM register. A created or pending order is not a confirmed receivable.
+
+Before issuing an invoice, save the organisation name and address under **Finance → Invoice settings**. Admins can issue a numbered payment invoice against a completed production payment, then view, print or save it as PDF. `invoices/{paymentId}` retains customer and issuer snapshots, sequential `BAA-INV-000001` numbers, and issue/void audit metadata. Repeated issuance returns the same invoice; voiding retains its record and does not change or refund the payment. Tax/GST calculation is not configured. Historical payments can be invoiced when member billing details are available; invoices are not automatically backfilled. Deploy Firestore rules, payment functions and the new `issueInvoice`, `voidInvoice`, `adminReconcilePayment` functions with the frontend. The private invoice counter must not be reset.
+
+**Production release (2 December 2026):** Published Firestore rules and seven functions in `asia-south1` on `stationachyut`: updated `createPaymentOrder`, `ccavenueResponse`, `ccavenueNotification`, `verifyPayment`; created `issueInvoice`, `voidInvoice`, `adminReconcilePayment`. All seven are ACTIVE; payment functions retain the existing `baa-payments` VPC connector and `ALL_TRAFFIC`. Published the production frontend to the existing Netlify site `baa-baroda`, deploy `6b0fe6aab0746fe761a1c687`, at `https://bhavansalumniassociation.org`. Validation includes 47 backend, 64 frontend and 44 emulator/rules/integration tests, a successful production build, live authentication/method checks on all seven functions, and matching live frontend asset hashes. The release checks did not initiate payments or issue invoices. BAA's issuer billing address still needs to be saved in Finance settings before the first invoice.
+
 | Collection | Notes |
 |---|---|
 | `users/{uid}` | Profile. `batchyear` (number), `userRole`, `is_member`, `following[]`, `followers[]`, `show_email`, `show_phone`, … |
@@ -155,6 +175,7 @@ Both Netlify and Firebase Hosting serve `build/` with an SPA rewrite. Deep links
 | `eventRegistrations/{eventId_uid}` | `status`: `confirmed` / `pending_payment`; `payment_status`: `free` / `pending` / `paid` |
 | `initiatives/{id}` | `total_funds_required`, `raised_amount`, `contributors_count` |
 | `contributions`, `payments`, `paymentOrders` | Written only by Cloud Functions |
+| `invoices`, `financeSettings` | Admin-only reads; invoices are issued/voided through server handlers; admins edit issuer settings |
 | `websiteContent/{aboutUs, heroImages, contact, footer, membership}` | Public site content, edited in the admin panel |
 | `committee`, `achievements`, `testimonials`, `blogs`, `gallery` | Public content |
 | `contactSubmissions`, `feedback` | Public forms; only admins can read them |

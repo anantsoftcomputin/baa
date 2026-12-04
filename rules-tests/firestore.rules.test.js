@@ -55,6 +55,23 @@ test.beforeEach(async () => {
   });
 });
 
+test("finance invoices and settings are private and invoice writes require the backend", async () => {
+  await seed(async db => {
+    await setDoc(doc(db, "invoices/inv1"), { number: "BAA-INV-000001", userId: "alice" });
+    await setDoc(doc(db, "financeSettings/issuer"), { name: "BAA", address: "School Road" });
+    await setDoc(doc(db, "counters/invoices"), { lastNumber: 1 });
+  });
+  const { getDoc } = require("firebase/firestore");
+  await assertFails(getDoc(doc(anon(), "invoices/inv1")));
+  await assertFails(getDoc(doc(verified("alice"), "invoices/inv1")));
+  await assertSucceeds(getDoc(doc(verified("admin"), "invoices/inv1")));
+  await assertFails(setDoc(doc(verified("admin"), "invoices/inv1"), { status: "void" }));
+  await assertFails(getDoc(doc(verified("alice"), "financeSettings/issuer")));
+  await assertFails(setDoc(doc(verified("alice"), "financeSettings/issuer"), { name: "Forged" }));
+  await assertSucceeds(setDoc(doc(verified("admin"), "financeSettings/issuer"), { name: "BAA", address: "School Road" }));
+  await assertFails(setDoc(doc(verified("admin"), "counters/invoices"), { lastNumber: 0 }));
+});
+
 test.after(async () => {
   await env.cleanup();
 });

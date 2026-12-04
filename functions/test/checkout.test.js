@@ -6,6 +6,7 @@ const key = "test-working-key";
 const warnings = [];
 let environment = "production";
 const docs = new Map();
+const completeProfile = { username: "Alumnus", email: "user@example.org", phone_number: "+91 98765-43210", batchyear: 2008, street_address: "12 School Road, Vadodara, Gujarat, India 390001" };
 const ref = (path) => ({
   path,
   async get() { return snapshot(path); },
@@ -15,17 +16,27 @@ const snapshot = (path) => ({ exists: docs.has(path), data: () => docs.get(path)
 const db = {
   doc: ref,
   async runTransaction(fn) {
-    const writes = [];
-    let wrote = false;
-    const tx = {
-      async get(r) { assert.equal(wrote, false, "transaction reads must precede writes"); return snapshot(r.path); },
-      update(r, d) { wrote = true; writes.push(() => { assert.ok(docs.has(r.path)); docs.set(r.path, { ...docs.get(r.path), ...d }); }); },
-      create(r, d) { wrote = true; writes.push(() => { assert.equal(docs.has(r.path), false); docs.set(r.path, d); }); },
-      set(r, d) { wrote = true; writes.push(() => docs.set(r.path, { ...docs.get(r.path), ...d })); },
-    };
-    const result = await fn(tx);
-    writes.forEach((write) => write());
-    return result;
+    // Retry conflicting reads as Firestore does when payments settle together.
+    for (;;) {
+      const writes = [];
+      const reads = new Map();
+      let wrote = false;
+      const tx = {
+        async get(r) {
+          assert.equal(wrote, false, "transaction reads must precede writes");
+          const value = docs.get(r.path);
+          reads.set(r.path, value);
+          return { exists: value !== undefined, data: () => value };
+        },
+        update(r, d) { wrote = true; writes.push(() => { assert.ok(docs.has(r.path)); docs.set(r.path, { ...docs.get(r.path), ...d }); }); },
+        create(r, d) { wrote = true; writes.push(() => { assert.equal(docs.has(r.path), false); docs.set(r.path, d); }); },
+        set(r, d) { wrote = true; writes.push(() => docs.set(r.path, { ...docs.get(r.path), ...d })); },
+      };
+      const result = await fn(tx);
+      if ([...reads].some(([path, value]) => docs.get(path) !== value)) continue;
+      writes.forEach((write) => write());
+      return result;
+    }
   },
 };
 const firestore = () => db;
@@ -61,7 +72,8 @@ global.fetch = async (_url, opts) => {
   assert.ok(query.order_no);
   if (apiResult instanceof Error) throw apiResult;
   // Match the live gateway's trailing CRLF after its last form field.
-  return { ok: true, text: async () => apiEnvelope || `${new URLSearchParams({ status: "0", enc_response: encrypt(JSON.stringify(apiResult), key) })}\r\n` };
+  const result = typeof apiResult === "function" ? apiResult(query.order_no) : apiResult;
+  return { ok: true, text: async () => apiEnvelope || `${new URLSearchParams({ status: "0", enc_response: encrypt(JSON.stringify(result), key) })}\r\n` };
 };
 test.after(() => { global.fetch = originalFetch; });
 const api = (order, extra = {}) => ({ order_no: order.orderId, order_amt: "2500.00", order_currncy: "INR", reference_no: "123456789", order_status: "Successful", status: 0, ...extra });
@@ -74,11 +86,23 @@ const response = () => ({
 test("checkout lifecycle and failure boundaries", async (t) => {
   // Historical fixtures exercise a configured fee independently of today's default.
   docs.set("websiteContent/membership", { amount: 2500 });
-  docs.set("users/user1", { username: "Alumnus", is_member: false });
+  docs.set("users/user1", { ...completeProfile, username: "Alumnus", is_member: false });
   let checkout;
   await t.test("authentication and reference validation", async () => {
     await assert.rejects(handlers.createPaymentOrder({ data: {} }), { code: "unauthenticated" });
     await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "../../users/admin" })), { code: "invalid-argument" });
+  });
+  await t.test("checkout rejects missing or invalid required profile details before creating an order", async () => {
+    for (const [field, value] of [["username", ""], ["batchyear", "2008oops"], ["phone_number", "123"], ["street_address", "   "]]) {
+      docs.set("users/incomplete", { ...completeProfile, [field]: value });
+      const count = docs.size;
+      await assert.rejects(handlers.createPaymentOrder(request({ purpose: "membership", prefill: completeProfile }, "incomplete")), { code: "failed-precondition" });
+      assert.equal(docs.size, count);
+    }
+    const noEmail = request({ purpose: "membership" }, "incomplete");
+    docs.set("users/incomplete", { ...completeProfile, email: "wrong" });
+    delete noEmail.auth.token.email;
+    await assert.rejects(handlers.createPaymentOrder(noEmail), { code: "failed-precondition" });
   });
   await t.test("server pricing and encrypted checkout", async () => {
     checkout = await handlers.createPaymentOrder(request({ purpose: "membership", amount: 1, prefill: { name: "Alumnus", contact: "+91 98765-43210" } }));
@@ -92,6 +116,8 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal(fields.get("billing_name"), "Alumnus");
     assert.equal(fields.get("billing_tel"), "919876543210");
     assert.equal(fields.get("billing_email"), "user@example.org");
+    assert.equal(fields.get("billing_address"), completeProfile.street_address);
+    assert.deepEqual(docs.get(`paymentOrders/${checkout.orderId}`).billing.street_address, completeProfile.street_address);
     assert.equal(fields.has("integration_type"), false, "hosted billing does not request iframe flow");
     assert.ok(fields.get("redirect_url").length <= 100);
     assert.ok(fields.get("merchant_param1").length <= 100);
@@ -147,9 +173,57 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal(res.code, 303);
     assert.equal(new URL(res.url).searchParams.get("orderId"), checkout.orderId);
     assert.equal(docs.get("users/user1").is_member, true);
+    assert.equal(docs.get("users/user1").membership_number, "LM-1005");
+    assert.equal(docs.get("users/user1").membership_source, "website_payment");
+    assert.equal(docs.get("payments/cca_123456789").billing.street_address, completeProfile.street_address);
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1005);
     apiResult = new Error("should not be called after paid");
     assert.equal((await handlers.verifyPayment(request({ orderId: checkout.orderId }))).status, "paid");
     assert.equal([...docs.keys()].filter((p) => p.startsWith("payments/")).length, 1);
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1005);
+  });
+  await t.test("simultaneous member payments receive distinct consecutive LM numbers", async () => {
+    const uids = ["parallelA", "parallelB", "parallelC"];
+    const orders = [];
+    for (const uid of uids) {
+      docs.set(`users/${uid}`, { ...completeProfile, is_member: false });
+      orders.push(await handlers.createPaymentOrder(request({ purpose: "membership" }, uid)));
+    }
+    apiResult = (orderId) => api({ orderId }, { reference_no: `parallel${orderId}` });
+    await Promise.all(orders.map((order, i) => handlers.verifyPayment(request({ orderId: order.orderId }, uids[i]))));
+    assert.deepEqual(uids.map(uid => docs.get(`users/${uid}`).membership_number).sort(), ["LM-1006", "LM-1007", "LM-1008"]);
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1008);
+  });
+  await t.test("two pending purchases for one member allocate only one number", async () => {
+    docs.set("users/twice", { ...completeProfile, is_member: false });
+    const orders = await Promise.all([0, 1].map(() => handlers.createPaymentOrder(request({ purpose: "membership" }, "twice"))));
+    apiResult = (orderId) => api({ orderId }, { reference_no: `twice${orderId}` });
+    await Promise.all(orders.map(order => handlers.verifyPayment(request({ orderId: order.orderId }, "twice"))));
+    assert.equal(docs.get("users/twice").membership_number, "LM-1009");
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1009);
+  });
+  await t.test("an existing LM number is preserved when an earlier pending payment settles", async () => {
+    docs.set("users/manual", { ...completeProfile, is_member: false });
+    const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "manual"));
+    docs.set("users/manual", { ...completeProfile, is_member: true, membership_number: "LM-1001", membership_source: "legacy_register", membership_claimed_at: "timestamp" });
+    apiResult = api(order, { reference_no: "manualpayment" });
+    await handlers.verifyPayment(request({ orderId: order.orderId }, "manual"));
+    assert.equal(docs.get("users/manual").membership_number, "LM-1001");
+    assert.equal(docs.get("users/manual").membership_source, "legacy_register");
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1009);
+  });
+  await t.test("a corrupt counter leaves payment retryable without issuing a reserved number", async () => {
+    docs.set("users/countertest", { ...completeProfile, is_member: false });
+    const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "countertest"));
+    const saved = docs.get("counters/lifetimeMembership");
+    docs.set("counters/lifetimeMembership", { lastNumber: 1000 });
+    apiResult = api(order, { reference_no: "countertestpayment" });
+    await assert.rejects(handlers.verifyPayment(request({ orderId: order.orderId }, "countertest")), { code: "unavailable" });
+    assert.equal(docs.get("users/countertest").is_member, false);
+    assert.equal(docs.get("users/countertest").membership_number, undefined);
+    assert.equal(docs.get(`paymentOrders/${order.orderId}`).status, "created");
+    assert.equal(docs.has("payments/cca_countertestpayment"), false);
+    docs.set("counters/lifetimeMembership", saved);
   });
   await t.test("invalid encrypted callback and wrong nonce are rejected", async () => {
     const malformed = response();
@@ -175,7 +249,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
   await t.test("event checkout rejects non-members and members who have not claimed", async () => {
     docs.set("events/gated", { amount: 500 });
     docs.set("eventRegistrations/gated_unclaimed", { eventId: "gated", userId: "unclaimed", guest_count: 0, guests: [], payment_status: "pending" });
-    for (const profile of [{ is_member: false }, { is_member: true }, { is_member: true, membership_number: "LM-1" }]) {
+    for (const profile of [{ ...completeProfile, is_member: false }, { is_member: true }, { is_member: true, membership_number: "LM-1" }]) {
       docs.set("users/unclaimed", profile);
       await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "gated_unclaimed" }, "unclaimed")), {
         code: "failed-precondition", message: "Claim your lifetime membership or become a member before registering for an event.",
@@ -202,7 +276,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
 
   await t.test("reunion prices use server profile and retain offline credit when settled", async () => {
     docs.set("events/reunion", { amount: 10000, guest_amount: 5000, discount_after_batch: 2010, discount_amount: 7000, spouse_only: true });
-    docs.set("users/reunionuser", { batchyear: 2011, is_member: true, membership_number: "LM-1", membership_claimed_at: { seconds: 1 } });
+    docs.set("users/reunionuser", { ...completeProfile, batchyear: 2011, is_member: true, membership_number: "LM-1", membership_claimed_at: { seconds: 1 } });
     docs.set("eventRegistrations/reunion_reunionuser", { eventId: "reunion", userId: "reunionuser", guest_count: 1, guests: [{ name: "Spouse" }], payment_status: "pending", total_amount: 1, offline_amount_paid: 5870, batchyear: 1984 });
     const order = await handlers.createPaymentOrder(request({ purpose: "event", refId: "reunion_reunionuser", amount: 1 }, "reunionuser"));
     const fields = new URLSearchParams(decrypt(order.encRequest, key));
@@ -220,7 +294,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
   });
 
   await t.test("server notification recovers a payment using order_curr and is idempotent", async () => {
-    docs.set("users/notifyuser", { is_member: false });
+    docs.set("users/notifyuser", { ...completeProfile, is_member: false });
     const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "notifyuser"));
     // The documented notification example does not include merchant_param1.
     const body = new URLSearchParams({ encResp: encrypt(new URLSearchParams({ order_id: order.orderId, currency: "INR", amount: "2500.00", order_status: "Success" }).toString(), key) }).toString();
@@ -230,6 +304,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal(res.code, 200);
     assert.equal(res.body, "OK");
     assert.equal(docs.get("users/notifyuser").is_member, true);
+    assert.equal(docs.get("users/notifyuser").membership_number, "LM-1010");
     apiResult = new Error("duplicate must not query the API");
     const duplicate = response();
     await handlers.ccavenueNotification({ method: "POST", body }, duplicate);
@@ -238,7 +313,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
   });
 
   await t.test("notification cannot grant benefits while the API is unavailable", async () => {
-    docs.set("users/pendinguser", { is_member: false });
+    docs.set("users/pendinguser", { ...completeProfile, is_member: false });
     const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "pendinguser"));
     const body = { encResp: encrypt(new URLSearchParams({ order_id: order.orderId, currency: "INR", amount: "2500.00", order_status: "Success" }).toString(), key) };
     apiResult = new Error("timeout");
@@ -246,6 +321,8 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     await handlers.ccavenueNotification({ method: "POST", body }, res);
     assert.equal(res.code, 503);
     assert.equal(docs.get("users/pendinguser").is_member, false);
+    assert.equal(docs.get("users/pendinguser").membership_number, undefined);
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1010);
     const malformed = response();
     await handlers.ccavenueNotification({ method: "POST", body: { encResp: "invalid" } }, malformed);
     assert.equal(malformed.code, 400);
@@ -263,9 +340,18 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     }
   });
 
+  await t.test("only admins can reconcile another member's order with the gateway", async () => {
+    const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "pendinguser"));
+    await assert.rejects(handlers.adminReconcilePayment(request({ orderId: order.orderId })), { code: "permission-denied" });
+    docs.set("users/admin", { userRole: "Admin" });
+    apiResult = api(order, { order_status: "Initiated" });
+    assert.equal((await handlers.adminReconcilePayment(request({ orderId: order.orderId }, "admin"))).status, "pending");
+    assert.equal(docs.get("users/pendinguser").is_member, false);
+  });
+
   await t.test("test checkout routes to staging and cannot grant production benefits", async () => {
     environment = "test";
-    docs.set("users/testuser", { username: "Test Alumnus", is_member: false });
+    docs.set("users/testuser", { ...completeProfile, username: "Test Alumnus", is_member: false });
     const order = await handlers.createPaymentOrder(request({ purpose: "membership" }, "testuser"));
     assert.equal(order.gatewayUrl, "https://test.ccavenue.com/transaction/transaction.do?command=initiateTransaction");
     assert.equal(docs.get(`paymentOrders/${order.orderId}`).environment, "test");
@@ -279,6 +365,8 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     assert.equal(result.environment, "test");
     assert.equal(docs.get("users/testuser").is_member, false);
     assert.equal(docs.get("payments/cca_test_testpayment123").status, "test_completed");
+    assert.equal(docs.get("users/testuser").membership_number, undefined);
+    assert.equal(docs.get("counters/lifetimeMembership").lastNumber, 1010);
     environment = "production";
   });
 

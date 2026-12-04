@@ -23,7 +23,7 @@ const toBatchYear = (value) => {
  * Firebase signs the new account in automatically; we sign it straight back out
  * so nobody reaches the dashboard before verifying their email.
  */
-export const registerWithEmail = async (email, password, username, batchyear) => {
+export const registerWithEmail = async (email, password, username, batchyear, contact = {}) => {
   try {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
@@ -35,6 +35,8 @@ export const registerWithEmail = async (email, password, username, batchyear) =>
       email: user.email,
       username,
       batchyear: toBatchYear(batchyear),
+      phone_number: (contact.phone_number || "").trim(),
+      street_address: (contact.street_address || "").trim(),
       emailVerified: false,
       is_member: false,
       userRole: "User",

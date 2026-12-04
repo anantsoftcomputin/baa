@@ -27,10 +27,12 @@ import LegacyMembersManager from "./components/LegacyMembersManager";
 import ContactsManager from "./components/ContactsManager";
 import FeedbackManager from "./components/FeedbackManager";
 import DashboardHeader from "../common/DashboardHeader";
+import FinanceManager from "./components/FinanceManager";
 
 export const ADMIN_TABS = [
   { key: "content", label: "Website content", icon: WebRoundedIcon, component: WebsiteContentManager },
   { key: "membership", label: "Membership", icon: WorkspacePremiumRoundedIcon, component: MembershipSettings },
+  { key: "finance", label: "Finance", icon: WorkspacePremiumRoundedIcon, component: FinanceManager },
   { key: "lm-register", label: "LM register", icon: GroupsRoundedIcon, component: LegacyMembersManager },
   { key: "events", label: "Events", icon: EventRoundedIcon, component: EventsManager },
   { key: "initiatives", label: "Initiatives", icon: VolunteerActivismRoundedIcon, component: InitiativesManager },

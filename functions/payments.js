@@ -4,6 +4,16 @@
 const crypto = require("crypto");
 
 const DEFAULT_MEMBERSHIP_FEE = 4130;
+const paymentProfileErrors = (profile = {}) => {
+  const errors = [];
+  if (typeof profile.username !== "string" || profile.username.trim().length < 3) errors.push("full name");
+  const year = Number(profile.batchyear ?? profile.school_graduation_year);
+  if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear()) errors.push("batch year");
+  if (typeof profile.phone_number !== "string" || !/^[+\d\s().-]+$/.test(profile.phone_number) || !/^\d{8,15}$/.test(profile.phone_number.replace(/\D/g, ""))) errors.push("phone number");
+  if (typeof profile.email !== "string" || !/^\S+@\S+\.\S+$/.test(profile.email)) errors.push("email");
+  if (typeof profile.street_address !== "string" || profile.street_address.trim().length < 10) errors.push("complete address (at least 10 characters)");
+  return errors;
+};
 const hasLifetimeMembership = (profile) => profile?.is_member === true && (
   (typeof profile.membership_number === "string" && profile.membership_number.trim().length > 0 && !!profile.membership_claimed_at) ||
   (typeof profile.paymentDetails?.paymentId === "string" && profile.paymentDetails.paymentId.trim().length > 0)
@@ -74,6 +84,7 @@ const gatewayEndpoints = (environment = "production") => {
 };
 
 module.exports = {
+  paymentProfileErrors,
   DEFAULT_MEMBERSHIP_FEE, hasLifetimeMembership, membershipFee, eventTotal, contributionAmount,
   encrypt, decrypt, validId, matchesOrder, gatewayEndpoints,
 };

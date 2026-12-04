@@ -1,7 +1,7 @@
 # Netlify configuration for the BAA Alumni Portal (Create React App SPA)
 
 [build]
-  command = "npm run build"
+  command = "npm run build:deploy"
   publish = "build"
 
 [build.environment]
@@ -13,27 +13,23 @@
   # Tell Netlify's secret scanner this exact value is expected. Other secrets are still scanned.
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyA7uNDKLk5fWOLjq3VEnGuPjFhmiHD3luE"
 
-# Single-page app: let React Router handle every path (deep links, refreshes).
+# Existing static files shadow this rule; missing assets must never receive the SPA.
+[[redirects]]
+  from = "/static/*"
+  to = "/404.html"
+  status = 404
+
+# Single-page app: let React Router handle page paths (deep links, refreshes).
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
 
-# Hashed build assets never change, so cache them for a year.
-[[headers]]
-  for = "/static/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-# Always fetch the latest index.html so new deploys show up immediately.
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Cache-Control = "no-cache"
-
 [[headers]]
   for = "/*"
   [headers.values]
+    # Revalidate pages on every route, and never cache an asset error for a year.
+    Cache-Control = "no-cache"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     # Needed for Google sign-in popups.

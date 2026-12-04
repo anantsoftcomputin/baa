@@ -50,6 +50,8 @@ const Register = () => {
       username: "",
       email: "",
       batchyear: "",
+      phone_number: "",
+      street_address: "",
       password: "",
       confirm_password: "",
       terms_confirmed: false,
@@ -57,6 +59,8 @@ const Register = () => {
     validationSchema: Yup.object({
       username: Yup.string().trim().min(3, "At least 3 characters").required("Your name is required"),
       email: Yup.string().email("Enter a valid email address").required("Email is required"),
+      phone_number: Yup.string().test("phone", "Enter a valid phone number with country code", value => !!value && /^[+\d\s().-]+$/.test(value) && /^\d{8,15}$/.test(value.replace(/\D/g, ""))).required("Phone is required"),
+      street_address: Yup.string().trim().min(10, "Enter your complete postal address (at least 10 characters)").required("Address is required"),
       batchyear: Yup.number()
         .typeError("Enter a year, e.g. 2008")
         .integer("Enter a year, e.g. 2008")
@@ -71,7 +75,7 @@ const Register = () => {
     }),
     onSubmit: async (values) => {
       setIsLoading(true);
-      const result = await registerWithEmail(values.email, values.password, values.username.trim(), values.batchyear);
+      const result = await registerWithEmail(values.email, values.password, values.username.trim(), values.batchyear, { phone_number: values.phone_number, street_address: values.street_address });
       setIsLoading(false);
       if (result.success) {
         setRegisteredEmail(values.email);
@@ -153,6 +157,8 @@ const Register = () => {
             <TextField {...field("email")} label="Email address" autoComplete="email" />
             <TextField {...field("batchyear")} label="Batch year" inputProps={{ inputMode: "numeric" }} sx={{ maxWidth: { sm: 150 } }} />
           </Stack>
+          <TextField {...field("phone_number")} label="Phone number" type="tel" autoComplete="tel" required />
+          <TextField {...field("street_address")} label="Complete postal address" autoComplete="street-address" multiline minRows={2} required helperText={(formik.touched.street_address && formik.errors.street_address) || "Include street, city, state, country and postal code."} />
           <TextField
             {...field("password")}
             label="Password"

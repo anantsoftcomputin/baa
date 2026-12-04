@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { Alert, Box, Button, Card, Chip, Grid, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, Chip, Dialog, DialogContent, Grid, Stack, Typography } from "@mui/material";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
@@ -14,11 +14,13 @@ import { DEFAULT_BENEFITS } from "../../../LandingPage/Component/Content/Members
 import DashboardHeader from "../../../common/DashboardHeader";
 import PaymentTermsNote from "../../../common/PaymentTermsNote";
 import ClaimMembership from "./ClaimMembership";
+import PaymentProfileForm from "../../../common/PaymentProfileForm";
+import { paymentProfileErrors } from "../../../../utils/paymentProfile";
 import { formatCurrency, formatDate } from "../../../../utils/format";
 
 /** Shared purchase hook so the side card and the full page behave identically. */
 const useMembershipPurchase = () => {
-  const { currentUser, displayName, refreshUserProfile } = useAuth();
+  const { currentUser, userProfile, displayName, refreshUserProfile } = useAuth();
   const [settings, setSettings] = useState({ amount: DEFAULT_MEMBERSHIP_FEE, benefits: null });
   const [paying, setPaying] = useState(false);
 
@@ -26,7 +28,9 @@ const useMembershipPurchase = () => {
     getMembershipSettings().then(setSettings).catch(() => {});
   }, []);
 
-  const purchase = async () => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const checkout = async () => {
     setPaying(true);
     logMembershipPurchaseInitiated();
     try {
@@ -41,19 +45,41 @@ const useMembershipPurchase = () => {
       }
     } catch (error) {
       console.error("Membership payment error:", error);
-      toast.error(paymentErrorMessage(error));
+      // The server enforces the same details; collect them here rather than
+      // sending a non-member to a profile page they cannot open yet.
+      if (error?.details?.reason === "incomplete-profile") setDetailsOpen(true);
+      else toast.error(paymentErrorMessage(error));
     } finally {
       setPaying(false);
     }
   };
 
-  return { settings, paying, purchase };
+  /** Missing billing details are collected as the first step of payment. */
+  const purchase = () => {
+    if (Object.keys(paymentProfileErrors(userProfile || {})).length) setDetailsOpen(true);
+    else checkout();
+  };
+
+  const detailsDialog = (
+    <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} fullWidth maxWidth="sm" aria-label="Your details for payment">
+      <DialogContent>
+        <PaymentProfileForm
+          title="Your details for payment"
+          submitLabel="Save and continue to payment"
+          onSaved={() => { setDetailsOpen(false); checkout(); }}
+        />
+        <Button color="inherit" onClick={() => setDetailsOpen(false)}>Cancel</Button>
+      </DialogContent>
+    </Dialog>
+  );
+
+  return { settings, paying, purchase, detailsDialog };
 };
 
 /** Compact card for the dashboard side rail. */
 export const MembershipCard = () => {
   const { hasMembershipAccess: isMember, userProfile } = useAuth();
-  const { settings, paying, purchase } = useMembershipPurchase();
+  const { settings, paying, purchase, detailsDialog } = useMembershipPurchase();
 
   if (isMember) {
     return (
@@ -62,6 +88,7 @@ export const MembershipCard = () => {
           <VerifiedRoundedIcon sx={{ color: "primary.light", fontSize: 32 }} />
           <Box>
             <Typography sx={{ fontWeight: 700 }}>Alumni Member</Typography>
+            {userProfile?.membership_number && <Typography variant="body2">{userProfile.membership_number}</Typography>}
             <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)" }}>
               {userProfile?.membershipDate ? `Since ${formatDate(userProfile.membershipDate)}` : "Thank you for your support"}
             </Typography>
@@ -73,6 +100,7 @@ export const MembershipCard = () => {
 
   return (
     <Card sx={{ p: 2.5, position: "relative", overflow: "hidden" }}>
+      {detailsDialog}
       <Box sx={{ position: "absolute", right: -30, top: -30, width: 120, height: 120, borderRadius: "50%", bgcolor: "rgba(232,133,31,0.1)" }} />
       <WorkspacePremiumRoundedIcon color="primary" sx={{ fontSize: 32 }} />
       <Typography variant="h6" sx={{ mt: 1 }}>
@@ -96,7 +124,7 @@ export const MembershipCard = () => {
 const Membership = () => {
   const navigate = useNavigate();
   const { hasMembershipAccess: isMember, userProfile, isAdmin } = useAuth();
-  const { settings, paying, purchase } = useMembershipPurchase();
+  const { settings, paying, purchase, detailsDialog } = useMembershipPurchase();
   const benefits = settings.benefits?.length ? settings.benefits : DEFAULT_BENEFITS;
 
   return (
@@ -114,6 +142,7 @@ const Membership = () => {
         }
       />
       <ClaimMembership />
+      {detailsDialog}
       <Grid container spacing={3}>
         <Grid item xs={12} md={7}>
           <Card sx={{ p: { xs: 3, md: 4 }, height: "100%" }}>
@@ -151,6 +180,9 @@ const Membership = () => {
                 <Typography variant="h4" sx={{ mt: 2, color: "#fff" }}>
                   You're an alumni member
                 </Typography>
+                {userProfile?.membership_number && (
+                  <Typography variant="h6" sx={{ mt: 1, color: "#fff" }}>Membership number: {userProfile.membership_number}</Typography>
+                )}
                 <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.75)" }}>
                   {userProfile?.membershipDate ? `Member since ${formatDate(userProfile.membershipDate)}.` : ""} Thank you for supporting the
                   association.

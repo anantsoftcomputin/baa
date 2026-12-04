@@ -4,7 +4,7 @@ const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https")
 const { defineSecret, defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
-const { hasLifetimeMembership, membershipFee, eventTotal, contributionAmount, encrypt, decrypt, validId, matchesOrder, gatewayEndpoints } = require("./payments");
+const { paymentProfileErrors, hasLifetimeMembership, membershipFee, eventTotal, contributionAmount, encrypt, decrypt, validId, matchesOrder, gatewayEndpoints } = require("./payments");
 admin.initializeApp();
 const db = admin.firestore();
 const { FieldValue } = admin.firestore;
@@ -115,13 +115,19 @@ exports.createPaymentOrder = onCall(options, async (request) => {
   const uid = requireAuth(request);
   const environment = ENVIRONMENT.value();
   const endpoints = gatewayEndpoints(environment);
-  const { purpose, refId = null, amount: requestedAmount, prefill = {} } = request.data || {};
+  const { purpose, refId = null, amount: requestedAmount } = request.data || {};
   const { amount, description, registrationSnapshot } = await priceFor(uid, purpose, refId, requestedAmount);
+  const profile = (await db.doc(`users/${uid}`).get()).data() || {};
+  profile.email = request.auth.token.email || profile.email;
+  const missing = paymentProfileErrors(profile);
+  if (missing.length) throw new HttpsError("failed-precondition", `Complete your profile before paying: ${missing.join(", ")}.`, { reason: "incomplete-profile" });
+  const billing = Object.fromEntries(["username", "email", "phone_number", "street_address", "city", "state", "country", "postal_code"].map(field => [field, typeof profile[field] === "string" ? profile[field].trim() : ""]));
+  billing.batchyear = Number(profile.batchyear ?? profile.school_graduation_year);
   const orderId = `BAA${crypto.randomBytes(12).toString("hex")}`;
   const nonce = crypto.randomBytes(24).toString("hex");
   const order = {
     orderId, userId: uid, purpose, refId: purpose === "membership" ? null : refId, amount: Math.round(amount * 100) / 100,
-    amountPaise: Math.round(amount * 100), currency: "INR", description,
+    amountPaise: Math.round(amount * 100), currency: "INR", description, billing,
     gateway: "ccavenue", environment, status: "created", createdAt: FieldValue.serverTimestamp(),
   };
   if (purpose === "event") {
@@ -134,8 +140,10 @@ exports.createPaymentOrder = onCall(options, async (request) => {
     merchant_id: MERCHANT_ID.value(), order_id: orderId, currency: "INR",
     amount: (order.amountPaise / 100).toFixed(2),
     redirect_url: callbackUrl(), cancel_url: callbackUrl(), language: "en",
-    billing_name: text(prefill?.name, 60), billing_email: text(request.auth.token.email, 70),
-    billing_tel: text(typeof prefill?.contact === "string" ? prefill.contact.replace(/\D/g, "") : "", 20), merchant_param1: nonce,
+    billing_name: text(billing.username, 60), billing_email: text(billing.email, 70),
+    billing_address: text(billing.street_address, 300), billing_city: text(billing.city, 30),
+    billing_state: text(billing.state, 30), billing_zip: text(billing.postal_code, 15), billing_country: text(billing.country, 50),
+    billing_tel: text(billing.phone_number.replace(/\D/g, ""), 20), merchant_param1: nonce,
   });
   return { orderId, gatewayUrl: endpoints.checkout, encRequest: encrypt(params.toString(), WORKING_KEY.value()), accessCode: ACCESS_CODE.value() };
 });
@@ -213,15 +221,32 @@ const settleOrder = async (orderId, result) => db.runTransaction(async (tx) => {
   // its server-side snapshot so a successful payment is never silently lost.
   const registrationRef = order.purpose === "event" ? db.doc(`eventRegistrations/${order.refId}`) : null;
   const registration = registrationRef ? await tx.get(registrationRef) : null;
+  // Allocate inside the payment transaction so concurrent payments serialize on
+  // this private counter. Historical website payments hold LM-1001 through LM-1004.
+  const allocateMembership = !isTest && order.purpose === "membership" && !user.data()?.membership_number;
+  const counterRef = db.doc("counters/lifetimeMembership");
+  const counter = allocateMembership ? await tx.get(counterRef) : null;
+  let nextMembershipNumber;
+  if (allocateMembership) {
+    const lastNumber = counter.exists ? counter.data().lastNumber : 1004;
+    if (!Number.isSafeInteger(lastNumber) || lastNumber < 1004 || lastNumber >= Number.MAX_SAFE_INTEGER) {
+      throw new Error("Invalid lifetime membership counter.");
+    }
+    nextMembershipNumber = lastNumber + 1;
+  }
   const paidAt = FieldValue.serverTimestamp();
   tx.update(orderRef, { status: isTest ? "test_paid" : "paid", paymentId, paidAt });
   tx.create(paymentRef, {
     userId: uid, orderId, paymentId, purpose: order.purpose, refId: order.refId,
-    amount: order.amount, currency: order.currency, gateway: "ccavenue", environment: order.environment || "production", status: isTest ? "test_completed" : "completed", createdAt: paidAt,
+    amount: order.amount, currency: order.currency, billing: order.billing || null, description: order.description || "", gateway: "ccavenue", environment: order.environment || "production", status: isTest ? "test_completed" : "completed", createdAt: paidAt,
   });
   if (isTest) return "test_paid";
   if (order.purpose === "membership") {
+    if (allocateMembership) {
+      tx.set(counterRef, { lastNumber: nextMembershipNumber }, { merge: true });
+    }
     tx.set(db.doc(`users/${uid}`), { is_member: true, membershipDate: paidAt,
+      ...(allocateMembership ? { membership_number: `LM-${nextMembershipNumber}`, membership_source: "website_payment" } : {}),
       paymentDetails: { orderId, paymentId, amount: order.amount } }, { merge: true });
   } else if (order.purpose === "event") {
     tx.set(registrationRef, {
@@ -316,6 +341,22 @@ exports.verifyPayment = onCall(options, async (request) => {
 });
 
 const { createMembershipHandlers } = require("./membership");
+const financeHandlers = require("./finance").createFinanceHandlers({ db, FieldValue, HttpsError });
+exports.issueInvoice = onCall({ region: REGION }, financeHandlers.issueInvoice);
+exports.voidInvoice = onCall({ region: REGION }, financeHandlers.voidInvoice);
+exports.adminReconcilePayment = onCall(options, async request => {
+  await financeHandlers.requireAdmin(request);
+  const orderId = request.data?.orderId;
+  if (!validId(orderId)) throw new HttpsError("invalid-argument", "Invalid order reference.");
+  const snap = await db.doc(`paymentOrders/${orderId}`).get();
+  if (!snap.exists) throw new HttpsError("not-found", "Payment order not found.");
+  if (["paid", "test_paid"].includes(snap.data().status)) return { status: snap.data().status };
+  try { return { status: await settleOrder(orderId, await gatewayStatus(orderId, snap.data().environment)) }; }
+  catch (error) {
+    logger.warn("Admin reconciliation deferred", reconciliationDetails(orderId, error));
+    throw new HttpsError("unavailable", "The gateway could not confirm this payment. Please retry later.");
+  }
+});
 const membershipHandlers = createMembershipHandlers({ db, FieldValue, Timestamp: admin.firestore.Timestamp, HttpsError });
 // Claims need neither payment secrets nor the gateway's VPC connector.
 exports.claimLifetimeMembership = onCall({ region: REGION }, membershipHandlers.claimLifetimeMembership);
