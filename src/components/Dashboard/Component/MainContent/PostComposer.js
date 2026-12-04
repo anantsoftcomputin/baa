@@ -68,7 +68,16 @@ const PostComposer = ({ onPosted }) => {
   };
 
   return (
-    <Card component="form" onSubmit={submit} sx={{ p: { xs: 2, sm: 2.5 } }}>
+    <Card
+      component="form"
+      onSubmit={submit}
+      sx={{
+        p: { xs: 2, sm: 2.5 },
+        transition: "box-shadow .25s ease",
+        "&:focus-within": { boxShadow: (t) => `0 0 0 3px rgba(232,133,31,0.22), ${t.custom.shadows.md}` },
+        "& textarea:focus-visible": { outline: "none" },
+      }}
+    >
       <Stack direction="row" spacing={1.5}>
         <UserAvatar name={displayName} src={photoURL} size={44} />
         <TextField

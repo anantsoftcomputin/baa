@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Box, Button, Card, Skeleton, Stack, Tab, Tabs } from "@mui/material";
+import { Box, Button, Card, Skeleton, Stack } from "@mui/material";
 import DynamicFeedRoundedIcon from "@mui/icons-material/DynamicFeedRounded";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -7,6 +7,7 @@ import { getAllPosts, getPopularPosts, getPostsByUsers, getUserProfile } from ".
 import EmptyState from "../../../common/EmptyState";
 import PostCard from "./PostCard";
 import PostComposer from "./PostComposer";
+import { Appear, Segmented } from "../../../common/DashKit";
 
 const authorCache = new Map();
 
@@ -84,12 +85,17 @@ const Feed = ({ initialTab = "recent", showComposer = true }) => {
     <Stack spacing={2.5}>
       {showComposer && <PostComposer onPosted={() => (tab === "recent" ? setRefreshKey((k) => k + 1) : setTab("recent"))} />}
 
-      <Box sx={{ borderBottom: "1px solid", borderColor: "divider" }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" allowScrollButtonsMobile>
-          <Tab value="recent" label="Recent" />
-          <Tab value="popular" label="Popular" />
-          <Tab value="following" label={`Following${following.length ? ` (${following.length})` : ""}`} />
-        </Tabs>
+      <Box>
+        <Segmented
+          ariaLabel="Choose a feed"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "recent", label: "Recent" },
+            { value: "popular", label: "Popular" },
+            { value: "following", label: "Following", count: following.length || undefined },
+          ]}
+        />
       </Box>
 
       {loading ? (
@@ -120,14 +126,10 @@ const Feed = ({ initialTab = "recent", showComposer = true }) => {
           <EmptyState icon={DynamicFeedRoundedIcon} title="No posts yet" description="Be the first to share something with the community!" />
         )
       ) : (
-        posts.map((post) => (
-          <PostCard
-            key={post.id}
-            post={post}
-            currentUserId={currentUser?.uid}
-            isAdmin={isAdmin}
-            onDeleted={(id) => setPosts((list) => list.filter((p) => p.id !== id))}
-          />
+        posts.map((post, i) => (
+          <Appear key={post.id} index={i}>
+            <PostCard post={post} currentUserId={currentUser?.uid} isAdmin={isAdmin} onDeleted={(id) => setPosts((list) => list.filter((p) => p.id !== id))} />
+          </Appear>
         ))
       )}
     </Stack>

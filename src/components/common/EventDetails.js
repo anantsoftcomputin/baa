@@ -61,9 +61,33 @@ const EventDetails = ({ event, aside, profile }) => {
             <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
               Schedule
             </Typography>
-            <Stack spacing={2}>
+            <Stack
+              spacing={2}
+              sx={{ position: "relative", pl: 4, "&::before": { content: '""', position: "absolute", left: 9, top: 10, bottom: 10, width: 2, borderRadius: 2, bgcolor: "rgba(232,133,31,0.25)" } }}
+            >
               {event.subevents.map((s, i) => (
-                <Card key={s.id || i} sx={{ p: 2.5 }}>
+                <Card
+                  key={s.id || i}
+                  sx={{
+                    p: 2.5,
+                    position: "relative",
+                    overflow: "visible",
+                    transition: "transform .25s ease, box-shadow .25s ease",
+                    "&:hover": { transform: "translateX(4px)", boxShadow: (t) => t.custom.shadows.sm },
+                    "&::before": {
+                      content: '""',
+                      position: "absolute",
+                      left: -30,
+                      top: 26,
+                      width: 14,
+                      height: 14,
+                      borderRadius: "50%",
+                      bgcolor: "primary.main",
+                      border: "3px solid #fff",
+                      boxShadow: "0 0 0 2px rgba(232,133,31,0.35)",
+                    },
+                  }}
+                >
                   <Typography variant="h6">{s.name}</Typography>
                   {s.description && (
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

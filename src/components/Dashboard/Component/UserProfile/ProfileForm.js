@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Card,
+  Chip,
   CircularProgress,
   FormControlLabel,
   Grid,
@@ -18,7 +19,16 @@ import { useAuth } from "../../../../contexts/AuthContext";
 import { getBatchYear, updateUserProfile } from "../../../../firebase/firestore";
 import { uploadProfilePicture } from "../../../../firebase/storage";
 import { logProfileUpdated } from "../../../../firebase/analytics";
-import DashboardHeader from "../../../common/DashboardHeader";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import WorkRoundedIcon from "@mui/icons-material/WorkRounded";
+import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
+import ContactMailRoundedIcon from "@mui/icons-material/ContactMailRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
+import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
+import Diversity3RoundedIcon from "@mui/icons-material/Diversity3Rounded";
+import ManageAccountsRoundedIcon from "@mui/icons-material/ManageAccountsRounded";
+import { Appear, CountUp, IconBadge, PageHero, ProgressRing, heroButtonSx } from "../../../common/DashKit";
+import { profileCompleteness } from "../../../../utils/profile";
 import UserAvatar from "../../../common/UserAvatar";
 import { paymentProfileErrors } from "../../../../utils/paymentProfile";
 
@@ -56,22 +66,37 @@ const TEXT_FIELDS = [
 
 const asText = (v) => (Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v));
 
-const Section = ({ title, description, children }) => (
-  <Card sx={{ p: { xs: 2.5, md: 3.5 } }}>
-    <Grid container spacing={3}>
-      <Grid item xs={12} md={4}>
-        <Typography variant="h6">{title}</Typography>
-        {description && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            {description}
+const SECTIONS = [
+  ["basics", "Basics"],
+  ["work", "Work"],
+  ["education", "Education"],
+  ["contact", "Contact"],
+  ["links", "Links"],
+  ["interests", "Interests"],
+  ["mentorship", "Mentorship"],
+];
+
+const Section = ({ id, index = 0, icon, tone, title, description, children }) => (
+  <Appear index={index} id={id} sx={{ scrollMarginTop: 96 }}>
+    <Card sx={{ p: { xs: 2.5, md: 3.5 }, transition: "box-shadow .25s ease", "&:focus-within": { boxShadow: (t) => `0 0 0 2px rgba(31,91,63,0.22), ${t.custom.shadows.md}` } }}>
+      <Grid container spacing={3}>
+        <Grid item xs={12} md={4}>
+          <IconBadge icon={icon} tone={tone} sx={{ mb: 1.5 }} />
+          <Typography variant="h6" component="h2">
+            {title}
           </Typography>
-        )}
+          {description && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {description}
+            </Typography>
+          )}
+        </Grid>
+        <Grid item xs={12} md={8}>
+          {children}
+        </Grid>
       </Grid>
-      <Grid item xs={12} md={8}>
-        {children}
-      </Grid>
-    </Grid>
-  </Card>
+    </Card>
+  </Appear>
 );
 
 /** Edit-profile form. Writes only the member's own, non-privileged fields. */
@@ -147,6 +172,8 @@ const ProfileForm = ({ userID, userProfileData }) => {
     }
   };
 
+  const completeness = profileCompleteness({ ...form, profile_picture: preview || userProfileData.profile_picture || userProfileData.photoURL });
+
   const tf = (name, label, props = {}) => (
     <TextField
       fullWidth
@@ -162,23 +189,39 @@ const ProfileForm = ({ userID, userProfileData }) => {
 
   return (
     <Box component="form" onSubmit={save} sx={{ maxWidth: 1000, mx: "auto" }}>
-      <DashboardHeader
-        title="Edit profile"
-        subtitle="A complete profile helps batchmates recognise and reach you."
+      <PageHero
+        tone="green"
+        icon={ManageAccountsRoundedIcon}
+        eyebrow="Edit profile"
+        title="Help batchmates recognise and reach you"
+        subtitle={completeness.percent < 100 ? `Still to add: ${completeness.missing.join(", ")}.` : "Your profile has everything batchmates look for."}
         actions={
           <>
-            <Button color="inherit" onClick={() => navigate("/dashboard/userProfile")}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="contained" disabled={saving}>
+            <ProgressRing value={completeness.percent} size={76} thickness={7} color="#F6B062" track="rgba(255,255,255,0.22)" label="Profile completeness">
+              <Typography sx={{ fontWeight: 800, fontSize: "1rem" }}>
+                <CountUp value={completeness.percent} duration={400} />%
+              </Typography>
+            </ProgressRing>
+            <Button type="submit" disabled={saving} sx={heroButtonSx}>
               {saving ? "Saving…" : "Save changes"}
             </Button>
           </>
         }
-      />
+      >
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" component="nav" aria-label="Jump to section">
+          {SECTIONS.map(([id, label]) => (
+            <Chip
+              key={id}
+              label={label}
+              onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              sx={{ color: "#fff", bgcolor: "rgba(255,255,255,0.16)", "&:hover": { bgcolor: "rgba(255,255,255,0.28)" } }}
+            />
+          ))}
+        </Stack>
+      </PageHero>
 
       <Stack spacing={3}>
-        <Section title="Basics" description="How you appear across the portal.">
+        <Section id="basics" index={1} icon={PersonRoundedIcon} tone="saffron" title="Basics" description="How you appear across the portal.">
           <Stack direction="row" spacing={2.5} alignItems="center" sx={{ mb: 3 }}>
             <UserAvatar user={userProfileData} name={form.username} src={preview || undefined} size={88} />
             <Box>
@@ -207,7 +250,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Work" description="Help alumni find you for opportunities and mentorship.">
+        <Section id="work" index={2} icon={WorkRoundedIcon} tone="green" title="Work" description="Help alumni find you for opportunities and mentorship.">
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
               {tf("job_title", "Job title")}
@@ -230,7 +273,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Education" description="Studies after Bhavan's.">
+        <Section id="education" index={3} icon={SchoolRoundedIcon} tone="sky" title="Education" description="Studies after Bhavan's.">
           <Grid container spacing={2}>
             <Grid item xs={12} sm={5}>
               {tf("degree", "Degree")}
@@ -244,7 +287,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Contact" description="Your postal address is required for billing. Choose below whether your profile displays your email and phone.">
+        <Section id="contact" index={4} icon={ContactMailRoundedIcon} tone="green" title="Contact" description="Your postal address is required for billing. Choose below whether your profile displays your email and phone.">
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
               {tf("phone_number", "Phone", { required: true, inputProps: { inputMode: "tel" } })}
@@ -274,7 +317,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Stack>
         </Section>
 
-        <Section title="Links">
+        <Section id="links" index={5} icon={LinkRoundedIcon} tone="sky" title="Links">
           <Grid container spacing={2}>
             <Grid item xs={12}>
               {tf("linkedin_profile", "LinkedIn URL")}
@@ -288,7 +331,7 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Interests & achievements" description="Separate skills and interests with commas.">
+        <Section id="interests" index={6} icon={EmojiEventsRoundedIcon} tone="saffron" title="Interests & achievements" description="Separate skills and interests with commas.">
           <Grid container spacing={2}>
             <Grid item xs={12} sm={6}>
               {tf("skills", "Skills", { placeholder: "e.g. Marketing, Python, Public speaking" })}
@@ -305,12 +348,30 @@ const ProfileForm = ({ userID, userProfileData }) => {
           </Grid>
         </Section>
 
-        <Section title="Mentorship" description="Offer guidance to students and younger alumni.">
+        <Section id="mentorship" index={7} icon={Diversity3RoundedIcon} tone="green" title="Mentorship" description="Offer guidance to students and younger alumni.">
           <FormControlLabel control={<Switch checked={form.is_mentor} onChange={set("is_mentor")} />} label="I'm open to mentoring" />
           {form.is_mentor && <Box sx={{ mt: 2 }}>{tf("mentorship_areas", "Areas you can help with", { placeholder: "e.g. Careers in finance, Studying abroad" })}</Box>}
         </Section>
 
-        <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+        <Stack
+          direction="row"
+          spacing={1.5}
+          justifyContent="flex-end"
+          alignItems="center"
+          sx={{
+            position: "sticky",
+            bottom: 16,
+            zIndex: 5,
+            p: 1.5,
+            borderRadius: "20px",
+            bgcolor: "rgba(255,255,255,0.86)",
+            backdropFilter: "saturate(180%) blur(14px)",
+            boxShadow: (t) => t.custom.shadows.md,
+          }}
+        >
+          <Typography variant="body2" color="text.secondary" sx={{ mr: "auto", pl: 1, display: { xs: "none", sm: "block" } }}>
+            Profile {completeness.percent}% complete
+          </Typography>
           <Button color="inherit" onClick={() => navigate("/dashboard/userProfile")}>
             Cancel
           </Button>

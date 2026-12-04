@@ -1,6 +1,9 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
 import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
+import { keyframes } from "@mui/system";
+
+const bob = keyframes`0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); }`;
 
 const EmptyState = ({ icon: Icon = InboxOutlinedIcon, title, description, action, compact = false, sx }) => (
   <Box
@@ -26,6 +29,7 @@ const EmptyState = ({ icon: Icon = InboxOutlinedIcon, title, description, action
         placeItems: "center",
         bgcolor: "rgba(232, 133, 31, 0.1)",
         color: "primary.main",
+        animation: `${bob} 3.2s ease-in-out infinite`,
       }}
     >
       <Icon sx={{ fontSize: compact ? 24 : 30 }} />

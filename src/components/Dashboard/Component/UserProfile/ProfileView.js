@@ -11,8 +11,6 @@ import {
   IconButton,
   Link,
   Stack,
-  Tab,
-  Tabs,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -29,6 +27,13 @@ import XIcon from "@mui/icons-material/X";
 import FacebookIcon from "@mui/icons-material/Facebook";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import DynamicFeedRoundedIcon from "@mui/icons-material/DynamicFeedRounded";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import WorkRoundedIcon from "@mui/icons-material/WorkRounded";
+import SchoolRoundedIcon from "@mui/icons-material/SchoolRounded";
+import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
+import ContactMailRoundedIcon from "@mui/icons-material/ContactMailRounded";
+import LinkRoundedIcon from "@mui/icons-material/LinkRounded";
+import Diversity3RoundedIcon from "@mui/icons-material/Diversity3Rounded";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { hasPasswordProvider } from "../../../../firebase/auth";
 import { getBatchYear, getPostsByUser, updateUserProfile } from "../../../../firebase/firestore";
@@ -37,7 +42,9 @@ import UserAvatar from "../../../common/UserAvatar";
 import EmptyState from "../../../common/EmptyState";
 import PostCard from "../MainContent/PostCard";
 import FollowButton from "../BatchMate-section/FollowButton";
+import { Appear, CountUp, ProgressRing, SectionTitle, Segmented, floatY, hoverLift } from "../../../common/DashKit";
 import { externalUrl, formatDate } from "../../../../utils/format";
+import { profileCompleteness } from "../../../../utils/profile";
 
 const listOf = (value) =>
   (Array.isArray(value) ? value : String(value || "").split(","))
@@ -54,19 +61,28 @@ const Detail = ({ label, value }) =>
     </Box>
   ) : null;
 
-const Section = ({ title, children }) => (
-  <Card sx={{ p: { xs: 2.5, md: 3 } }}>
-    <Typography variant="h6" sx={{ mb: 2 }}>
-      {title}
-    </Typography>
-    {children}
-  </Card>
+const Section = ({ title, icon, tone, index = 0, children }) => (
+  <Appear index={index}>
+    <Card sx={{ p: { xs: 2.5, md: 3 }, ...hoverLift, "&:hover": { boxShadow: (t) => t.custom.shadows.md } }}>
+      <SectionTitle icon={icon} tone={tone}>
+        {title}
+      </SectionTitle>
+      {children}
+    </Card>
+  </Appear>
 );
 
 const ChipList = ({ items, color }) => (
   <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
     {items.map((s) => (
-      <Chip key={s} label={s} size="small" color={color} variant="outlined" />
+      <Chip
+        key={s}
+        label={s}
+        size="small"
+        color={color}
+        variant="outlined"
+        sx={{ transition: "transform .2s ease, background-color .2s ease", "&:hover": { transform: "translateY(-2px)", bgcolor: "rgba(232,133,31,0.06)" } }}
+      />
     ))}
   </Stack>
 );
@@ -138,32 +154,45 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
   const skills = listOf(profile.skills);
   const interests = listOf(profile.interests);
   const mentorAreas = listOf(profile.mentorship_areas);
+  const completeness = profileCompleteness(profile);
 
   return (
     <Box sx={{ maxWidth: 1100, mx: "auto" }}>
       <Card sx={{ mb: 3 }}>
         <Box
           sx={{
-            height: { xs: 120, md: 170 },
-            background: (t) => t.custom.inkGradient,
+            height: { xs: 130, md: 190 },
+            background: (t) => t.custom.dash.green,
             position: "relative",
             overflow: "hidden",
+            "&::before, &::after": { content: '""', position: "absolute", borderRadius: "50%", pointerEvents: "none" },
             "&::after": {
-              content: '""',
-              position: "absolute",
               right: -60,
               top: -140,
               width: 420,
               height: 420,
-              borderRadius: "50%",
-              background: "radial-gradient(circle, rgba(232,133,31,0.55) 0%, rgba(232,133,31,0) 70%)",
+              background: "radial-gradient(circle, rgba(246,176,98,0.5) 0%, rgba(246,176,98,0) 70%)",
+              animation: `${floatY} 10s ease-in-out infinite`,
+            },
+            "&::before": {
+              left: "20%",
+              bottom: -200,
+              width: 340,
+              height: 340,
+              background: "radial-gradient(circle, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 70%)",
+              animation: `${floatY} 13s ease-in-out infinite reverse`,
             },
           }}
         />
         <Box sx={{ px: { xs: 2.5, md: 4 }, pb: 3 }}>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2.5} alignItems="flex-start">
             <Box sx={{ position: "relative", mt: { xs: -6, md: -8 }, flexShrink: 0 }}>
-              <UserAvatar user={profile} name={name} size={128} sx={{ border: "4px solid #fff", boxShadow: (t) => t.custom.shadows.sm }} />
+              <UserAvatar
+                user={profile}
+                name={name}
+                size={128}
+                sx={{ border: "4px solid #fff", boxShadow: (t) => `0 0 0 3px ${t.palette.primary.light}, 0 14px 30px rgba(13,53,40,0.22)` }}
+              />
               {isOwn && (
                 <>
                   <Tooltip title="Change photo">
@@ -236,26 +265,33 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
             </Stack>
           </Stack>
 
-          <Stack direction="row" spacing={4} sx={{ mt: 3 }}>
-            {[
-              ["Posts", posts ? posts.length : "–"],
-              ["Followers", followers],
-              ["Following", (profile.following || []).length],
-            ].map(([label, value]) => (
-              <Box key={label}>
-                <Typography sx={{ fontWeight: 800, fontSize: "1.25rem", lineHeight: 1.2 }}>{value}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {label}
-                </Typography>
-              </Box>
-            ))}
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }} justifyContent="space-between" sx={{ mt: 3 }}>
+            <Stack direction="row" spacing={1.5}>
+              {[
+                ["Posts", posts ? posts.length : "–"],
+                ["Followers", followers],
+                ["Following", (profile.following || []).length],
+              ].map(([label, value]) => (
+                <Box key={label} sx={{ minWidth: 92, px: 2, py: 1.25, borderRadius: "16px", bgcolor: "rgba(31,91,63,0.06)" }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: "1.3rem", lineHeight: 1.2 }}>
+                    <CountUp value={value} />
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {label}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
+            <Segmented
+              ariaLabel="Profile sections"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "about", label: "About" },
+                { value: "posts", label: "Posts", count: posts ? posts.length : undefined },
+              ]}
+            />
           </Stack>
-        </Box>
-        <Box sx={{ px: { xs: 1, md: 2.5 }, borderTop: "1px solid", borderColor: "divider" }}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-            <Tab value="about" label="About" />
-            <Tab value="posts" label="Posts" />
-          </Tabs>
         </Box>
       </Card>
 
@@ -263,7 +299,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
         <Grid container spacing={3}>
           <Grid item xs={12} md={8}>
             <Stack spacing={3}>
-              <Section title="About">
+              <Section title="About" icon={PersonRoundedIcon} tone="saffron" index={1}>
                 {profile.bio ? (
                   <Typography sx={{ whiteSpace: "pre-line" }}>{profile.bio}</Typography>
                 ) : (
@@ -292,7 +328,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
               </Section>
 
               {(profile.job_title || profile.company || profile.industry || profile.company_address || profile.company_portfolio) && (
-                <Section title="Work">
+                <Section title="Work" icon={WorkRoundedIcon} tone="green" index={2}>
                   <Grid container spacing={2.5}>
                     <Grid item xs={12} sm={6}>
                       <Detail label="Role" value={profile.job_title} />
@@ -314,7 +350,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
               )}
 
               {(profile.degree || profile.major || profile.year_of_graduation || profile.Education) && (
-                <Section title="Education">
+                <Section title="Education" icon={SchoolRoundedIcon} tone="sky" index={3}>
                   <Grid container spacing={2.5}>
                     <Grid item xs={12} sm={6}>
                       <Detail label="School" value={year ? `Bhavan's, Vadodara · ${year}` : "Bhavan's, Vadodara"} />
@@ -333,7 +369,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
               )}
 
               {(profile.achievements || profile.publications) && (
-                <Section title="Achievements & publications">
+                <Section title="Achievements & publications" icon={EmojiEventsRoundedIcon} tone="saffron" index={4}>
                   <Stack spacing={2}>
                     <Detail label="Achievements" value={profile.achievements} />
                     <Detail label="Publications" value={profile.publications} />
@@ -345,7 +381,29 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
 
           <Grid item xs={12} md={4}>
             <Stack spacing={3}>
-              <Section title="Contact">
+              {isOwn && completeness.percent < 100 && (
+                <Appear index={1}>
+                  <Card sx={{ p: 3, color: "#fff", border: 0, background: (t) => t.custom.dash.ink }}>
+                    <Stack direction="row" spacing={2} alignItems="center">
+                      <ProgressRing value={completeness.percent} size={92} thickness={9} color="#F6B062" track="rgba(255,255,255,0.18)" label="Profile completeness">
+                        <Typography sx={{ fontWeight: 800, fontSize: "1.25rem" }}>
+                          <CountUp value={completeness.percent} />%
+                        </Typography>
+                      </ProgressRing>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontWeight: 700 }}>Complete your profile</Typography>
+                        <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.78)" }}>
+                          Still to add: {completeness.missing.join(", ")}.
+                        </Typography>
+                      </Box>
+                    </Stack>
+                    <Button fullWidth variant="contained" startIcon={<EditRoundedIcon />} onClick={() => navigate("/dashboard/updateProfile")} sx={{ mt: 2 }}>
+                      Finish profile
+                    </Button>
+                  </Card>
+                </Appear>
+              )}
+              <Section title="Contact" icon={ContactMailRoundedIcon} tone="green" index={2}>
                 <Stack spacing={1.5}>
                   {email && (
                     <Stack direction="row" spacing={1.25} alignItems="center">
@@ -380,7 +438,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
               </Section>
 
               {socials.length > 0 && (
-                <Section title="Links">
+                <Section title="Links" icon={LinkRoundedIcon} tone="sky" index={3}>
                   <Stack spacing={1}>
                     {socials.map((s) => (
                       <Button
@@ -399,7 +457,7 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
               )}
 
               {profile.is_mentor && (
-                <Section title="Mentorship">
+                <Section title="Mentorship" icon={Diversity3RoundedIcon} tone="saffron" index={4}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: mentorAreas.length ? 1.5 : 0 }}>
                     {isOwn ? "You're listed as a mentor." : `${name} is open to mentoring fellow alumni.`}
                   </Typography>
@@ -417,8 +475,10 @@ const ProfileView = ({ profile, isOwn, onProfileChange }) => {
         <EmptyState icon={DynamicFeedRoundedIcon} title={isOwn ? "You haven't posted yet" : `${name} hasn't posted yet`} />
       ) : (
         <Stack spacing={2.5} sx={{ maxWidth: 720, mx: "auto" }}>
-          {posts.map((p) => (
-            <PostCard key={p.id} post={p} currentUserId={currentUser?.uid} onDeleted={(id) => setPosts((list) => list.filter((x) => x.id !== id))} />
+          {posts.map((p, i) => (
+            <Appear key={p.id} index={i}>
+              <PostCard post={p} currentUserId={currentUser?.uid} onDeleted={(id) => setPosts((list) => list.filter((x) => x.id !== id))} />
+            </Appear>
           ))}
         </Stack>
       )}

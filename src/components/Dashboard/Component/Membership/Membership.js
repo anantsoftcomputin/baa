@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Alert, Box, Button, Card, Chip, Dialog, DialogContent, Grid, Stack, Typography } from "@mui/material";
@@ -11,7 +11,8 @@ import { getMembershipSettings, DEFAULT_MEMBERSHIP_FEE } from "../../../../fireb
 import { paymentErrorMessage, startPayment } from "../../../../firebase/payments";
 import { logMembershipPurchaseCompleted, logMembershipPurchaseInitiated } from "../../../../firebase/analytics";
 import { DEFAULT_BENEFITS } from "../../../LandingPage/Component/Content/MembershipCta";
-import DashboardHeader from "../../../common/DashboardHeader";
+import LogoImg from "../../../images/BAA.png";
+import { CountUp, PageHero, SectionTitle, appear, floatY, heroButtonSx, popIn } from "../../../common/DashKit";
 import PaymentTermsNote from "../../../common/PaymentTermsNote";
 import ClaimMembership from "./ClaimMembership";
 import PaymentProfileForm from "../../../common/PaymentProfileForm";
@@ -120,22 +121,97 @@ export const MembershipCard = () => {
   );
 };
 
+/** Digital membership card that tilts towards the pointer. */
+const MemberPass = ({ name, number, since, batch }) => {
+  const ref = useRef(null);
+  const move = (e) => {
+    const el = ref.current;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    el.style.transform = `perspective(900px) rotateY(${(x - 0.5) * 14}deg) rotateX(${(0.5 - y) * 14}deg) scale(1.02)`;
+    el.style.setProperty("--gx", `${x * 100}%`);
+    el.style.setProperty("--gy", `${y * 100}%`);
+  };
+  const rest = () => {
+    if (ref.current) ref.current.style.transform = "";
+  };
+  return (
+    <Box
+      ref={ref}
+      onMouseMove={move}
+      onMouseLeave={rest}
+      role="img"
+      aria-label={`Membership card for ${name}${number ? `, ${number}` : ""}`}
+      sx={{
+        position: "relative",
+        overflow: "hidden",
+        aspectRatio: "1.586 / 1",
+        p: { xs: 2.5, sm: 3 },
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        borderRadius: "24px",
+        color: "#fff",
+        background: (t) => t.custom.dash.green,
+        boxShadow: "0 26px 50px rgba(13,53,40,0.35)",
+        transition: "transform .25s ease",
+        willChange: "transform",
+        animation: `${popIn} 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both`,
+        "&::after": {
+          content: '""',
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          background: "radial-gradient(320px circle at var(--gx, 80%) var(--gy, 0%), rgba(255,255,255,0.32), transparent 60%)",
+        },
+      }}
+    >
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+        <Box>
+          <Typography sx={{ fontFamily: (t) => t.custom.tokens.fontDisplay, fontWeight: 600, fontSize: "1.15rem", lineHeight: 1.15 }}>Bhavan's Alumni</Typography>
+          <Typography sx={{ fontSize: "0.62rem", letterSpacing: "0.18em", fontWeight: 700, color: "primary.light" }}>LIFETIME MEMBER</Typography>
+        </Box>
+        <Box sx={{ display: "grid", placeItems: "center", width: 52, height: 52, borderRadius: "16px", bgcolor: "#fff" }}>
+          <Box component="img" src={LogoImg} alt="" sx={{ width: 42, height: "auto" }} />
+        </Box>
+      </Stack>
+      <Typography sx={{ fontWeight: 800, fontSize: { xs: "1.5rem", sm: "1.9rem" }, letterSpacing: "0.08em", fontVariantNumeric: "tabular-nums" }}>{number || "ALUMNI MEMBER"}</Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-end" spacing={2}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontSize: "0.62rem", letterSpacing: "0.14em", opacity: 0.75 }}>MEMBER</Typography>
+          <Typography noWrap sx={{ fontWeight: 700 }}>
+            {name}
+          </Typography>
+        </Box>
+        <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+          <Typography sx={{ fontSize: "0.62rem", letterSpacing: "0.14em", opacity: 0.75 }}>{since ? "SINCE" : batch ? "BATCH" : ""}</Typography>
+          <Typography sx={{ fontWeight: 700 }}>{since || batch || ""}</Typography>
+        </Box>
+      </Stack>
+    </Box>
+  );
+};
+
 /** /dashboard/membership (also reached via /becomemember). */
 const Membership = () => {
   const navigate = useNavigate();
-  const { hasMembershipAccess: isMember, userProfile, isAdmin } = useAuth();
+  const { hasMembershipAccess: isMember, userProfile, isAdmin, displayName } = useAuth();
   const { settings, paying, purchase, detailsDialog } = useMembershipPurchase();
   const benefits = settings.benefits?.length ? settings.benefits : DEFAULT_BENEFITS;
 
   return (
-    <Box sx={{ maxWidth: 1000, mx: "auto" }}>
-      <DashboardHeader
+    <Box sx={{ maxWidth: 1040, mx: "auto" }}>
+      <PageHero
+        tone="ink"
+        icon={WorkspacePremiumRoundedIcon}
         eyebrow="Membership"
         title="Alumni Membership"
         subtitle="Support the association and stay part of the Bhavan's family for life."
         actions={
           isAdmin && (
-            <Button variant="outlined" onClick={() => navigate("/dashboard/admin?tab=membership")}>
+            <Button onClick={() => navigate("/dashboard/admin?tab=membership")} sx={heroButtonSx}>
               Change fee
             </Button>
           )
@@ -144,75 +220,100 @@ const Membership = () => {
       <ClaimMembership />
       {detailsDialog}
       <Grid container spacing={3}>
-        <Grid item xs={12} md={7}>
+        <Grid item xs={12} md={7} sx={appear(1)}>
           <Card sx={{ p: { xs: 3, md: 4 }, height: "100%" }}>
-            <Typography variant="h5" sx={{ mb: 2 }}>
+            <SectionTitle icon={CheckCircleRoundedIcon} tone="green">
               What membership includes
-            </Typography>
-            <Stack spacing={1.75}>
-              {benefits.map((b) => (
-                <Stack key={b} direction="row" spacing={1.5} alignItems="flex-start">
+            </SectionTitle>
+            <Stack spacing={1}>
+              {benefits.map((b, i) => (
+                <Stack
+                  key={b}
+                  direction="row"
+                  spacing={1.5}
+                  alignItems="flex-start"
+                  sx={{
+                    p: 1.25,
+                    borderRadius: "14px",
+                    transition: "background-color .2s ease, transform .2s ease",
+                    "&:hover": { bgcolor: "rgba(31,91,63,0.06)", transform: "translateX(4px)" },
+                    ...appear(i + 2),
+                  }}
+                >
                   <CheckCircleRoundedIcon color="secondary" sx={{ mt: 0.2 }} />
                   <Typography>{b}</Typography>
                 </Stack>
               ))}
             </Stack>
-            <Alert severity="info" sx={{ mt: 4 }}>
+            <Alert severity="info" sx={{ mt: 3 }}>
               Questions about membership or offline payment? Reach the committee via the Contact page.
             </Alert>
           </Card>
         </Grid>
-        <Grid item xs={12} md={5}>
-          <Card
-            sx={{
-              p: { xs: 3, md: 4 },
-              height: "100%",
-              color: "#fff",
-              border: 0,
-              background: (t) => (isMember ? t.custom.forestGradient : t.custom.inkGradient),
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            {isMember ? (
-              <>
-                <VerifiedRoundedIcon sx={{ fontSize: 48, color: "primary.light" }} />
-                <Typography variant="h4" sx={{ mt: 2, color: "#fff" }}>
-                  You're an alumni member
-                </Typography>
-                {userProfile?.membership_number && (
-                  <Typography variant="h6" sx={{ mt: 1, color: "#fff" }}>Membership number: {userProfile.membership_number}</Typography>
-                )}
-                <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.75)" }}>
-                  {userProfile?.membershipDate ? `Member since ${formatDate(userProfile.membershipDate)}.` : ""} Thank you for supporting the
-                  association.
-                </Typography>
-                {userProfile?.paymentDetails?.paymentId && (
-                  <Chip
-                    label={`Receipt: ${userProfile.paymentDetails.paymentId}`}
-                    sx={{ mt: 3, alignSelf: "flex-start", bgcolor: "rgba(255,255,255,0.12)", color: "#fff" }}
-                  />
-                )}
-              </>
-            ) : (
-              <>
-                <Chip label="One-time payment" sx={{ alignSelf: "flex-start", bgcolor: "rgba(232,133,31,0.2)", color: "primary.light" }} />
-                <Typography sx={{ mt: 3, fontFamily: (t) => t.custom.tokens.fontDisplay, fontSize: "3.25rem", fontWeight: 600, lineHeight: 1 }}>
-                  {formatCurrency(settings.amount)}
-                </Typography>
-                <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.7)" }}>Lifetime access · no renewals</Typography>
-                <Box sx={{ flexGrow: 1 }} />
-                <Button size="large" variant="contained" fullWidth onClick={purchase} disabled={paying} sx={{ mt: 4 }}>
-                  {paying ? "Opening secure checkout…" : "Become a member"}
-                </Button>
-                <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" sx={{ mt: 1.5, color: "rgba(255,255,255,0.6)" }}>
-                  <LockRoundedIcon sx={{ fontSize: 14 }} />
-                  <Typography variant="caption">Secure payment via CCAvenue</Typography>
+        <Grid item xs={12} md={5} sx={appear(2)}>
+          {isMember ? (
+            <Stack spacing={2.5}>
+              <MemberPass
+                name={displayName}
+                number={userProfile?.membership_number}
+                since={userProfile?.membershipDate ? formatDate(userProfile.membershipDate, { month: "short", year: "numeric" }) : ""}
+                batch={userProfile?.batchyear || userProfile?.school_graduation_year}
+              />
+              <Card sx={{ p: 3 }}>
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <VerifiedRoundedIcon color="secondary" sx={{ fontSize: 36 }} />
+                  <Typography variant="h5" component="h2">
+                    You're an alumni member
+                  </Typography>
                 </Stack>
-                <PaymentTermsNote light />
-              </>
-            )}
-          </Card>
+                {userProfile?.membership_number && <Typography sx={{ mt: 1.5, fontWeight: 700 }}>Membership number: {userProfile.membership_number}</Typography>}
+                <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+                  {userProfile?.membershipDate ? `Member since ${formatDate(userProfile.membershipDate)}.` : ""} Thank you for supporting the association.
+                </Typography>
+                {userProfile?.paymentDetails?.paymentId && <Chip label={`Receipt: ${userProfile.paymentDetails.paymentId}`} sx={{ mt: 2 }} />}
+              </Card>
+            </Stack>
+          ) : (
+            <Card
+              sx={{
+                position: "relative",
+                p: { xs: 3, md: 4 },
+                height: "100%",
+                color: "#fff",
+                border: 0,
+                background: (t) => t.custom.dash.ink,
+                display: "flex",
+                flexDirection: "column",
+                "&::before": {
+                  content: '""',
+                  position: "absolute",
+                  right: -90,
+                  top: -110,
+                  width: 300,
+                  height: 300,
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle, rgba(232,133,31,0.5) 0%, rgba(232,133,31,0) 70%)",
+                  animation: `${floatY} 9s ease-in-out infinite`,
+                  pointerEvents: "none",
+                },
+              }}
+            >
+              <Chip label="One-time payment" sx={{ alignSelf: "flex-start", bgcolor: "rgba(232,133,31,0.2)", color: "primary.light" }} />
+              <Typography sx={{ mt: 3, fontFamily: (t) => t.custom.tokens.fontDisplay, fontSize: "3.25rem", fontWeight: 600, lineHeight: 1 }}>
+                <CountUp value={settings.amount} format={(n) => formatCurrency(Math.round(n))} />
+              </Typography>
+              <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.7)" }}>Lifetime access · no renewals</Typography>
+              <Box sx={{ flexGrow: 1 }} />
+              <Button size="large" variant="contained" fullWidth onClick={purchase} disabled={paying} sx={{ mt: 4, position: "relative" }}>
+                {paying ? "Opening secure checkout…" : "Become a member"}
+              </Button>
+              <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" sx={{ mt: 1.5, color: "rgba(255,255,255,0.6)" }}>
+                <LockRoundedIcon sx={{ fontSize: 14 }} />
+                <Typography variant="caption">Secure payment via CCAvenue</Typography>
+              </Stack>
+              <PaymentTermsNote light />
+            </Card>
+          )}
         </Grid>
       </Grid>
     </Box>

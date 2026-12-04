@@ -16,7 +16,6 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import RemoveRoundedIcon from "@mui/icons-material/RemoveRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
@@ -35,7 +34,8 @@ import EventDetails from "../../../common/EventDetails";
 import EmptyState from "../../../common/EmptyState";
 import ShareMenu from "../../../common/ShareMenu";
 import PaymentTermsNote from "../../../common/PaymentTermsNote";
-import { formatCurrency, formatDateRange, isUpcoming, toDate } from "../../../../utils/format";
+import { Countdown, PageHero } from "../../../common/DashKit";
+import { eventStart, formatCurrency, formatDateRange, isUpcoming, toDate } from "../../../../utils/format";
 import { eventPath } from "../../../LandingPage/Component/Content/Events";
 
 const MAX_GUESTS = 10;
@@ -296,18 +296,21 @@ const EventData = () => {
 
   return (
     <>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-        <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate("/dashboard/addEvents")} color="inherit">
-          All events
-        </Button>
-        <ShareMenu url={`${window.location.origin}${eventPath(event)}`} title={event.name} size="medium" />
-      </Stack>
-      <Typography variant="overline" color="primary" component="p">
-        {upcoming ? "Upcoming event" : "Past event"}
-      </Typography>
-      <Typography variant="h3" component="h1" sx={{ mb: 4 }}>
-        {event.name || event.title}
-      </Typography>
+      <PageHero
+        tone="saffron"
+        icon={EventRoundedIcon}
+        back={{ label: "All events", onClick: () => navigate("/dashboard/addEvents") }}
+        eyebrow={upcoming ? "Upcoming event" : "Past event"}
+        title={event.name || event.title}
+        subtitle={[formatDateRange(event.start_date, event.end_date), event.location].filter(Boolean).join(" · ")}
+        actions={
+          <Box sx={{ borderRadius: "50%", bgcolor: "#fff" }}>
+            <ShareMenu url={`${window.location.origin}${eventPath(event)}`} title={event.name} size="medium" />
+          </Box>
+        }
+      >
+        {upcoming && <Countdown to={eventStart(event)} light />}
+      </PageHero>
       <EventDetails event={event} aside={aside} profile={userProfile} />
       <RegisterDialog open={dialogOpen} onClose={() => setDialogOpen(false)} event={event} profile={userProfile} onSubmit={handleRegister} busy={busy} />
     </>

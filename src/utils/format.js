@@ -100,3 +100,14 @@ export const externalUrl = (url) => {
   if (!url) return "";
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 };
+
+/** The moment an event starts: its start date at its start time (local), if one is set. */
+export const eventStart = (event) => {
+  const d = toDate(event?.start_date);
+  if (!d) return null;
+  const start = new Date(d);
+  const match = typeof event.start_time === "string" && event.start_time.match(/^(\d{1,2}):(\d{2})/);
+  if (match) start.setHours(parseInt(match[1], 10), parseInt(match[2], 10), 0, 0);
+  else if (typeof event.start_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.start_date)) start.setHours(0, 0, 0, 0);
+  return start;
+};

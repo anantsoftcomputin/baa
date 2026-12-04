@@ -1,7 +1,8 @@
 import React from "react";
-import { Box, Button, Card, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import { Box, Button, Card, Chip, Stack, Typography } from "@mui/material";
 import VolunteerActivismRoundedIcon from "@mui/icons-material/VolunteerActivismRounded";
 import ImageBox from "./ImageBox";
+import { AnimatedBar } from "./DashKit";
 import { formatCurrency, formatDateRange, imageOf, truncate } from "../../utils/format";
 
 export const fundingProgress = (initiative) => {
@@ -12,7 +13,6 @@ export const fundingProgress = (initiative) => {
 
 const statusColor = {
   active: "secondary",
-  completed: "default",
   upcoming: "info",
   planned: "info",
 };
@@ -23,9 +23,37 @@ const InitiativeCard = ({ initiative, onSupport, onOpen, supportLabel = "Support
   const status = (initiative.status || "").toLowerCase();
 
   return (
-    <Card sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+    <Card
+      sx={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        transition: "box-shadow .25s ease, transform .25s ease",
+        "&:hover": { boxShadow: (t) => t.custom.shadows.md, transform: "translateY(-4px)" },
+        "&:hover img": { transform: "scale(1.05)" },
+      }}
+    >
       <Box onClick={onOpen} sx={{ cursor: onOpen ? "pointer" : "default" }}>
-        <ImageBox src={imageOf(initiative)} alt={initiative.name} icon={VolunteerActivismRoundedIcon} ratio="16 / 9">
+        <ImageBox src={imageOf(initiative)} alt={initiative.name} icon={VolunteerActivismRoundedIcon} ratio="16 / 9" imgSx={{ transition: "transform .6s ease" }}>
+          {goal > 0 && (
+            <Box
+              sx={{
+                position: "absolute",
+                right: 14,
+                bottom: 14,
+                px: 1.25,
+                py: 0.25,
+                borderRadius: 99,
+                bgcolor: "rgba(255,255,255,0.95)",
+                boxShadow: "0 6px 16px rgba(0,0,0,0.15)",
+                fontWeight: 800,
+                fontSize: "0.8rem",
+                color: "secondary.dark",
+              }}
+            >
+              {percent}% funded
+            </Box>
+          )}
           {status && (
             <Chip
               size="small"
@@ -56,7 +84,7 @@ const InitiativeCard = ({ initiative, onSupport, onOpen, supportLabel = "Support
         <Box sx={{ mt: "auto", pt: 1.5 }}>
           {goal > 0 && (
             <>
-              <LinearProgress variant="determinate" value={percent} />
+              <AnimatedBar value={percent} label={`${initiative.name} funding`} />
               <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
                 <Typography variant="body2">
                   <strong>{formatCurrency(raised)}</strong>{" "}

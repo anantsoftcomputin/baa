@@ -66,7 +66,7 @@ const PostCard = ({ post, currentUserId, isAdmin, onDeleted, authorOverride }) =
   };
 
   return (
-    <Card>
+    <Card sx={{ transition: "box-shadow .25s ease", "&:hover": { boxShadow: (t) => t.custom.shadows.md } }}>
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: { xs: 2, sm: 2.5 }, pt: 2.25 }}>
         <Link component={RouterLink} to={authorId ? `/dashboard/userProfile/${authorId}` : "#"} underline="none">
           <UserAvatar user={author} name={author.username} size={44} />
@@ -100,8 +100,14 @@ const PostCard = ({ post, currentUserId, isAdmin, onDeleted, authorOverride }) =
       )}
 
       {post.image_url && (
-        <Box sx={{ mt: 1.75, bgcolor: "background.default" }}>
-          <Box component="img" src={post.image_url} alt="" loading="lazy" sx={{ width: "100%", maxHeight: 560, objectFit: "cover" }} />
+        <Box sx={{ mt: 1.75, bgcolor: "background.default", overflow: "hidden" }}>
+          <Box
+            component="img"
+            src={post.image_url}
+            alt=""
+            loading="lazy"
+            sx={{ width: "100%", maxHeight: 560, objectFit: "cover", transition: "transform .8s ease", "&:hover": { transform: "scale(1.03)" } }}
+          />
         </Box>
       )}
 

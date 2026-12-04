@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Box, Button, Card, Skeleton, Stack, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
+import { Box, Button, ButtonBase, Skeleton, Typography } from "@mui/material";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { getBatchYear, getRecentUsers, getUsersByYear } from "../../../../firebase/firestore";
 import UserAvatar from "../../../common/UserAvatar";
 
-/** "People you may know": batchmates first, then other recent members. */
+const COUNT = 6;
+/** Columns follow the number of people so a short list stays centred across the card. */
+const gridSx = (count = COUNT) => ({ display: "grid", gridTemplateColumns: { xs: "repeat(3, 1fr)", sm: `repeat(${count}, 1fr)` }, gap: { xs: 2, sm: 1 }, width: "100%" });
+
+/** "Connections" card: batchmates first, then other recent members. */
 const DashboardUsers = () => {
-  const navigate = useNavigate();
   const { currentUser, userProfile } = useAuth();
   const [people, setPeople] = useState(null);
   const myYear = getBatchYear(userProfile);
@@ -24,7 +27,7 @@ const DashboardUsers = () => {
         seen.add(u.id);
         return true;
       });
-      setPeople(list.slice(0, 4));
+      setPeople(list.slice(0, COUNT));
     });
     return () => {
       alive = false;
@@ -32,52 +35,104 @@ const DashboardUsers = () => {
   }, [currentUser?.uid, myYear, userProfile?.following]);
 
   return (
-    <Card sx={{ p: 2.5 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-        <Typography variant="h6">People you may know</Typography>
-      </Stack>
-      {people === null ? (
-        <Stack spacing={1.5}>
-          {[0, 1, 2].map((i) => (
-            <Stack key={i} direction="row" spacing={1.5} alignItems="center">
-              <Skeleton variant="circular" width={40} height={40} />
-              <Skeleton width="60%" />
-            </Stack>
-          ))}
-        </Stack>
-      ) : people.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No suggestions right now.
-        </Typography>
-      ) : (
-        <Stack spacing={0.5}>
-          {people.map((u) => (
-            <Stack
-              key={u.id}
-              direction="row"
-              spacing={1.5}
-              alignItems="center"
-              onClick={() => navigate(`/dashboard/userProfile/${u.id}`)}
-              sx={{ p: 1, mx: -1, borderRadius: 2.5, cursor: "pointer", "&:hover": { bgcolor: "background.default" } }}
-            >
-              <UserAvatar user={u} size={40} />
-              <Box sx={{ minWidth: 0 }}>
-                <Typography variant="subtitle2" noWrap>
-                  {u.username || u.email?.split("@")[0] || "Alumnus"}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap component="div">
-                  {getBatchYear(u) ? `Batch of ${getBatchYear(u)}` : u.job_title || "BAA member"}
-                  {getBatchYear(u) && String(getBatchYear(u)) === String(myYear) ? " · your batch" : ""}
-                </Typography>
+    <Box
+      component="section"
+      aria-label="People you may know"
+      sx={{
+        position: "relative",
+        overflow: "hidden",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        p: { xs: 3, md: 4 },
+        borderRadius: (t) => t.custom.dash.radius,
+        color: "#fff",
+        background: (t) => t.custom.dash.sky,
+        boxShadow: (t) => t.custom.dash.cardShadow,
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          left: -90,
+          bottom: -150,
+          width: 320,
+          height: 320,
+          borderRadius: "50%",
+          background: "radial-gradient(circle, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 70%)",
+          pointerEvents: "none",
+        },
+      }}
+    >
+      <Typography component="h2" sx={{ textAlign: "center", fontWeight: 800, fontSize: { xs: "1.5rem", md: "1.9rem" }, letterSpacing: "-0.01em" }}>
+        Connections
+      </Typography>
+      <Typography sx={{ textAlign: "center", color: "rgba(255,255,255,0.85)", fontSize: "0.9rem" }}>
+        {myYear ? `Batchmates from ${myYear} and other alumni you may know` : "Alumni you may know"}
+      </Typography>
+
+      <Box sx={{ flexGrow: 1, display: "flex", alignItems: "center", py: 3, position: "relative" }}>
+        {people === null ? (
+          <Box sx={gridSx()}>
+            {Array.from({ length: COUNT }).map((_, i) => (
+              <Box key={i} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
+                <Skeleton variant="circular" width={72} height={72} sx={{ bgcolor: "rgba(255,255,255,0.22)" }} />
+                <Skeleton width={56} sx={{ bgcolor: "rgba(255,255,255,0.22)" }} />
               </Box>
-            </Stack>
-          ))}
-        </Stack>
-      )}
-      <Button fullWidth variant="outlined" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/dashboard/batchmates")} sx={{ mt: 2 }}>
-        Browse directory
+            ))}
+          </Box>
+        ) : people.length === 0 ? (
+          <Typography sx={{ width: "100%", textAlign: "center", color: "rgba(255,255,255,0.9)" }}>
+            No suggestions right now. Browse the directory to find alumni.
+          </Typography>
+        ) : (
+          <Box sx={gridSx(people.length)}>
+            {people.map((u) => {
+              const name = u.username || u.email?.split("@")[0] || "Alumnus";
+              const sameBatch = getBatchYear(u) && String(getBatchYear(u)) === String(myYear);
+              return (
+                <ButtonBase
+                  key={u.id}
+                  component={RouterLink}
+                  to={`/dashboard/userProfile/${u.id}`}
+                  title={name}
+                  sx={{
+                    minWidth: 0,
+                    flexDirection: "column",
+                    gap: 1,
+                    py: 1,
+                    borderRadius: "18px",
+                    color: "#fff",
+                    transition: "background-color .2s ease, transform .2s ease",
+                    "&:hover": { bgcolor: "rgba(255,255,255,0.12)", transform: "translateY(-2px)" },
+                  }}
+                >
+                  <Box sx={{ position: "relative" }}>
+                    <UserAvatar user={u} size={72} sx={{ border: "3px solid rgba(255,255,255,0.9)", boxShadow: "0 8px 18px rgba(4, 40, 62, 0.3)" }} />
+                    {sameBatch && (
+                      <Box
+                        aria-label="From your batch"
+                        sx={{ position: "absolute", top: 2, right: 2, width: 14, height: 14, borderRadius: "50%", bgcolor: "primary.light", border: "2px solid #fff" }}
+                      />
+                    )}
+                  </Box>
+                  <Typography noWrap sx={{ maxWidth: "100%", px: 0.5, fontWeight: 600, fontSize: "0.92rem" }}>
+                    {name.split(" ")[0]}
+                  </Typography>
+                </ButtonBase>
+              );
+            })}
+          </Box>
+        )}
+      </Box>
+
+      <Button
+        component={RouterLink}
+        to="/dashboard/batchmates"
+        endIcon={<ArrowForwardRoundedIcon />}
+        sx={{ alignSelf: "flex-end", color: "#fff", position: "relative", "&:hover": { bgcolor: "rgba(255,255,255,0.14)" } }}
+      >
+        Show all
       </Button>
-    </Card>
+    </Box>
   );
 };
 

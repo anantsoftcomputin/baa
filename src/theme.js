@@ -81,6 +81,23 @@ const theme = createTheme({
     gradient: `linear-gradient(135deg, ${tokens.saffron} 0%, #D9611A 100%)`,
     forestGradient: `linear-gradient(135deg, ${tokens.forest} 0%, ${tokens.forestDark} 100%)`,
     inkGradient: `linear-gradient(160deg, ${tokens.ink} 0%, #0E1620 100%)`,
+    /**
+     * Member dashboard surfaces. Evergreen and sky (the logo's green and blue
+     * figures) carry the large areas; saffron is kept for accents and actions.
+     */
+    dash: {
+      page: "linear-gradient(160deg, #F6F3E7 0%, #E4F1E2 48%, #D8ECF4 100%)",
+      panel: "linear-gradient(135deg, #FFFFFF 0%, #FFFFFF 55%, #F3F9F3 100%)",
+      rail: "linear-gradient(180deg, #0D3528 0%, #14503A 52%, #1F6E4D 100%)",
+      green: "linear-gradient(135deg, #17553D 0%, #25794F 52%, #5FA647 100%)",
+      sky: "linear-gradient(135deg, #0B5A85 0%, #157FB6 55%, #3AA3D8 100%)",
+      saffron: "linear-gradient(135deg, #9C3D0C 0%, #C4520F 50%, #E07A1A 100%)",
+      ink: "linear-gradient(140deg, #101A26 0%, #17212E 45%, #14503A 100%)",
+      shellShadow: "0 30px 80px rgba(13, 53, 40, 0.18), 0 4px 14px rgba(13, 53, 40, 0.06)",
+      cardShadow: "0 18px 40px rgba(13, 53, 40, 0.16)",
+      softShadow: "0 1px 2px rgba(23, 33, 46, 0.04), 0 10px 30px rgba(13, 53, 40, 0.07)",
+      radius: "28px",
+    },
   },
   components: {
     MuiCssBaseline: {

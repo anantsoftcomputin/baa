@@ -1,22 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import {
-  Box,
-  Button,
-  Card,
-  Chip,
-  Divider,
-  Grid,
-  InputAdornment,
-  LinearProgress,
-  Skeleton,
-  Stack,
-  TextField,
-  Typography,
-} from "@mui/material";
-import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
+import { Box, Button, ButtonBase, Card, Divider, Grid, InputAdornment, Skeleton, Slider, Stack, TextField, Typography } from "@mui/material";
 import VolunteerActivismRoundedIcon from "@mui/icons-material/VolunteerActivismRounded";
+import FavoriteRoundedIcon from "@mui/icons-material/FavoriteRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { getInitiativeById, getMyContributions } from "../../../../firebase/firestore";
@@ -25,9 +12,12 @@ import ImageBox from "../../../common/ImageBox";
 import EmptyState from "../../../common/EmptyState";
 import PaymentTermsNote from "../../../common/PaymentTermsNote";
 import { fundingProgress } from "../../../common/InitiativeCard";
+import { CountUp, PageHero, ProgressRing, SectionTitle, appear } from "../../../common/DashKit";
 import { formatCurrency, formatDate, formatDateRange, imageOf } from "../../../../utils/format";
 
 const PRESETS = [500, 1000, 2500, 5000];
+const SLIDER_MIN = 100;
+const SLIDER_MAX = 25000;
 
 /** /dashboard/addInitiatives/:InitiativeId — initiative details and contributions. */
 const InitiativeData = () => {
@@ -109,52 +99,49 @@ const InitiativeData = () => {
 
   return (
     <>
-      <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate("/dashboard/addInitiatives")} color="inherit" sx={{ mb: 2 }}>
-        All initiatives
-      </Button>
-      <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-        {initiative.category && <Chip size="small" label={initiative.category} />}
-        {initiative.status && <Chip size="small" label={initiative.status} color={completed ? "default" : "secondary"} sx={{ textTransform: "capitalize" }} />}
-      </Stack>
-      <Typography variant="h3" component="h1" sx={{ mb: 4 }}>
-        {initiative.name}
-      </Typography>
+      <PageHero
+        tone="green"
+        icon={VolunteerActivismRoundedIcon}
+        back={{ label: "All initiatives", onClick: () => navigate("/dashboard/addInitiatives") }}
+        eyebrow={[initiative.category, initiative.status].filter(Boolean).join(" · ") || "Initiative"}
+        title={initiative.name}
+        subtitle={initiative.start_date ? `Runs ${formatDateRange(initiative.start_date, initiative.end_date)}` : undefined}
+      />
 
       <Grid container spacing={{ xs: 3, md: 5 }}>
-        <Grid item xs={12} md={7}>
+        <Grid item xs={12} md={7} sx={appear(1)}>
           {imageOf(initiative) && <ImageBox src={imageOf(initiative)} alt={initiative.name} ratio="16 / 9" rounded={5} sx={{ mb: 4 }} />}
-          <Typography variant="h5" component="h2" sx={{ mb: 1.5 }}>
-            Why it matters
-          </Typography>
+          <SectionTitle icon={FavoriteRoundedIcon}>Why it matters</SectionTitle>
           <Typography color="text.secondary" sx={{ whiteSpace: "pre-line", fontSize: "1.05rem", lineHeight: 1.8 }}>
             {initiative.purpose || "Details coming soon."}
           </Typography>
-          {initiative.start_date && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-              Runs {formatDateRange(initiative.start_date, initiative.end_date)}
-            </Typography>
-          )}
         </Grid>
-        <Grid item xs={12} md={5}>
-          <Card sx={{ p: 3, position: { md: "sticky" }, top: { md: 100 } }}>
+        <Grid item xs={12} md={5} sx={appear(2)}>
+          <Card sx={{ p: 3, position: { md: "sticky" }, top: { md: 24 } }}>
             {goal > 0 ? (
-              <>
-                <Typography sx={{ fontFamily: (t) => t.custom.tokens.fontDisplay, fontSize: "2.2rem", fontWeight: 600, lineHeight: 1 }}>
-                  {formatCurrency(raised)}
-                </Typography>
-                <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-                  raised of {formatCurrency(goal)} goal
-                </Typography>
-                <LinearProgress variant="determinate" value={percent} color="secondary" sx={{ mt: 2, height: 10 }} />
-                <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {percent}% funded
+              <Stack direction="row" spacing={2.5} alignItems="center">
+                <ProgressRing value={percent} label="Funded">
+                  <Box>
+                    <Typography sx={{ fontWeight: 800, fontSize: "1.6rem", lineHeight: 1 }}>
+                      <CountUp value={percent} />%
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      funded
+                    </Typography>
+                  </Box>
+                </ProgressRing>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontFamily: (t) => t.custom.tokens.fontDisplay, fontSize: "2rem", fontWeight: 600, lineHeight: 1 }}>
+                    <CountUp value={raised} format={(n) => formatCurrency(Math.round(n))} />
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+                    raised of {formatCurrency(goal)} goal
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                     {initiative.contributors_count || 0} contributor{initiative.contributors_count === 1 ? "" : "s"}
                   </Typography>
-                </Stack>
-              </>
+                </Box>
+              </Stack>
             ) : (
               <Typography variant="h6">Support this initiative</Typography>
             )}
@@ -168,17 +155,47 @@ const InitiativeData = () => {
                 <Typography variant="subtitle1" sx={{ mb: 1.5 }}>
                   Choose an amount
                 </Typography>
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
-                  {PRESETS.map((p) => (
-                    <Chip
-                      key={p}
-                      label={formatCurrency(p)}
-                      onClick={() => setAmount(String(p))}
-                      color={String(p) === amount ? "primary" : "default"}
-                      variant={String(p) === amount ? "filled" : "outlined"}
-                    />
-                  ))}
-                </Stack>
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 1.25, mb: 2 }}>
+                  {PRESETS.map((p) => {
+                    const selected = String(p) === amount;
+                    return (
+                      <ButtonBase
+                        key={p}
+                        onClick={() => setAmount(String(p))}
+                        aria-pressed={selected}
+                        sx={{
+                          py: 1.5,
+                          borderRadius: "14px",
+                          fontFamily: "inherit",
+                          fontWeight: 800,
+                          fontSize: "1rem",
+                          border: "1.5px solid",
+                          borderColor: selected ? "secondary.main" : "divider",
+                          color: selected ? "#fff" : "text.primary",
+                          bgcolor: selected ? "secondary.main" : "#fff",
+                          transform: selected ? "scale(1.03)" : "none",
+                          boxShadow: selected ? "0 10px 22px rgba(31,91,63,0.28)" : "none",
+                          transition: "all .2s ease",
+                          "&:hover": { borderColor: "secondary.main" },
+                        }}
+                      >
+                        {formatCurrency(p)}
+                      </ButtonBase>
+                    );
+                  })}
+                </Box>
+                <Slider
+                  aria-label="Contribution amount"
+                  color="secondary"
+                  min={SLIDER_MIN}
+                  max={SLIDER_MAX}
+                  step={100}
+                  value={Math.min(SLIDER_MAX, Math.max(SLIDER_MIN, parseFloat(amount) || SLIDER_MIN))}
+                  onChange={(_, v) => setAmount(String(v))}
+                  valueLabelDisplay="auto"
+                  valueLabelFormat={(v) => formatCurrency(v)}
+                  sx={{ mb: 1 }}
+                />
                 <TextField
                   fullWidth
                   label="Amount"
@@ -208,7 +225,7 @@ const InitiativeData = () => {
             )}
 
             {mine.length > 0 && (
-              <Box sx={{ mt: 3, p: 2, borderRadius: 3, bgcolor: "background.default" }}>
+              <Box sx={{ mt: 3, p: 2, borderRadius: 3, bgcolor: "rgba(31,91,63,0.06)" }}>
                 <Typography variant="subtitle2">Your contributions: {formatCurrency(myTotal)}</Typography>
                 {mine.slice(0, 5).map((c) => (
                   <Typography key={c.id} variant="caption" color="text.secondary" component="div">
