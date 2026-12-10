@@ -51,7 +51,7 @@ const DashboardLayout = () => {
               <Alert severity="info" sx={{ mb: 3 }} action={
                 <Button component={Link} to="/dashboard/membership#claim-lm" color="inherit" size="small">Claim LM account</Button>
               }>
-                Already a lifetime member? Link your LM number and registered phone to this login.
+                Already an alumni member? Link your LM number and registered phone to this login.
               </Alert>
             )}
             {pendingOrder && location.pathname !== "/dashboard/payment-result" && (

@@ -476,7 +476,7 @@ export const getMyRegistrations = async (userId) => {
  */
 export const registerForEvent = async (event, user, { guests = [] } = {}) => {
   if (!hasLifetimeMembership(user)) {
-    throw new Error("Claim your lifetime membership or become a member before registering for an event.");
+    throw new Error("Claim your Alumni Membership or become a member before registering for an event.");
   }
   const cleanGuests = guests
     .map((g) => ({ name: (g.name || "").trim(), phone: (g.phone || "").trim() }))

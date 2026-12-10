@@ -56,7 +56,7 @@ test("lookup returns only name, batch and phone availability", async () => {
   await claim("a");
   await assert.rejects(handlers.lookupLifetimeMembership(request("b", { membershipNumber: "648" })), {
     code: "failed-precondition",
-    message: "This LM number is already claimed. There might be a mistake. If you are already a lifetime member, please contact support to get your LM number.",
+    message: "This LM number is already claimed. There might be a mistake. If you are already an alumni member, please contact support to get your LM number.",
   });
 });
 test("missing-phone records can be completed with confirmed details and contact email", async () => {
@@ -133,7 +133,7 @@ test("a number claimed after lookup returns support guidance without changing ow
   await claim("a");
   await assert.rejects(claim("b"), {
     code: "failed-precondition",
-    message: "This LM number is already claimed. There might be a mistake. If you are already a lifetime member, please contact support to get your LM number.",
+    message: "This LM number is already claimed. There might be a mistake. If you are already an alumni member, please contact support to get your LM number.",
   });
   assert.equal((await db.doc("legacyMembers/LM-648").get()).data().claimedBy, "a");
   assert.equal((await db.doc("users/b").get()).data().is_member, false);

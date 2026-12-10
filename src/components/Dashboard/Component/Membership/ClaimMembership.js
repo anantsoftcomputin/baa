@@ -44,14 +44,14 @@ export default function ClaimMembership() {
     <Card id="claim-lm" sx={{ p: { xs: 3, md: 4 }, mb: 3, scrollMarginTop: 100 }}>
       {membershipNumber ? (
         <Stack spacing={1}>
-          <Typography variant="h5">Your lifetime membership</Typography>
+          <Typography variant="h5">Your Alumni Membership</Typography>
           <Alert severity="success">{membershipNumber} is linked to your login.</Alert>
           <Typography color="text.secondary">Your registered member details and any recorded reunion payments have been saved to your account.</Typography>
           {error && <Alert severity="warning">{error}</Alert>}
         </Stack>
       ) : (
         <>
-          <Typography variant="h5" component="h2">Already a lifetime member?</Typography>
+          <Typography variant="h5" component="h2">Already an alumni member?</Typography>
           <Typography color="text.secondary" sx={{ mt: 1, mb: 2.5 }}>
             Enter your LM number to find your member details and claim your account. You do not need to pay for membership again.
           </Typography>

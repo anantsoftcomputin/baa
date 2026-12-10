@@ -171,7 +171,7 @@ const MemberPass = ({ name, number, since, batch }) => {
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
         <Box>
           <Typography sx={{ fontFamily: (t) => t.custom.tokens.fontDisplay, fontWeight: 600, fontSize: "1.15rem", lineHeight: 1.15 }}>Bhavan's Alumni</Typography>
-          <Typography sx={{ fontSize: "0.62rem", letterSpacing: "0.18em", fontWeight: 700, color: "primary.light" }}>LIFETIME MEMBER</Typography>
+          <Typography sx={{ fontSize: "0.62rem", letterSpacing: "0.18em", fontWeight: 700, color: "primary.light" }}>ALUMNI MEMBER</Typography>
         </Box>
         <Box sx={{ display: "grid", placeItems: "center", width: 52, height: 52, borderRadius: "16px", bgcolor: "#fff" }}>
           <Box component="img" src={LogoImg} alt="" sx={{ width: 42, height: "auto" }} />

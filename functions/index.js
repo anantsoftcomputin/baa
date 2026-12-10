@@ -79,7 +79,7 @@ const priceFor = async (uid, purpose, refId, requestedAmount) => {
     }
     const user = await db.doc(`users/${uid}`).get();
     if (!user.exists || !hasLifetimeMembership(user.data())) {
-      throw new HttpsError("failed-precondition", "Claim your lifetime membership or become a member before registering for an event.");
+      throw new HttpsError("failed-precondition", "Claim your Alumni Membership or become a member before registering for an event.");
     }
     const total = eventTotal(event.data(), registration, user.data());
     // Offline credits are written only by the LM claim backend, never by clients.
@@ -230,7 +230,7 @@ const settleOrder = async (orderId, result) => db.runTransaction(async (tx) => {
   if (allocateMembership) {
     const lastNumber = counter.exists ? counter.data().lastNumber : 1004;
     if (!Number.isSafeInteger(lastNumber) || lastNumber < 1004 || lastNumber >= Number.MAX_SAFE_INTEGER) {
-      throw new Error("Invalid lifetime membership counter.");
+      throw new Error("Invalid alumni membership counter.");
     }
     nextMembershipNumber = lastNumber + 1;
   }

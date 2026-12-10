@@ -98,7 +98,7 @@ const MembershipSettings = () => {
         </Grid>
         <Grid item xs={12} sm={6} md={4}>
           <AdminStat
-            label="Lifetime members in LM register"
+            label="Alumni members in LM register"
             value={registeredMembers ?? "–"}
             icon={GroupsRoundedIcon}
             color="secondary.main"

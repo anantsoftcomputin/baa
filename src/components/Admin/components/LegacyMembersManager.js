@@ -38,7 +38,7 @@ export default function LegacyMembersManager() {
   const filtered = members.filter((m) => [m.id, m.name, m.phone, m.batchyear].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <Box>
-      <Typography variant="h5">Lifetime member register</Typography>
+      <Typography variant="h5">Alumni member register</Typography>
       <Typography color="text.secondary" sx={{ mt: 1, mb: 2 }}>Complete missing names and registered phone numbers to make LM accounts available for claiming. Claimed accounts cannot be reassigned here.</Typography>
       <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
         <Chip label={`${members.length} members`} />

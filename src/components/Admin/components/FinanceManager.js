@@ -318,7 +318,7 @@ export default function FinanceManager() {
         {[
           ["Online received", formatCurrency(captured)],
           ["Awaiting confirmation", formatCurrency(pending)],
-          ["Lifetime members", data.users.filter((u) => u.is_member).length],
+          ["Alumni members", data.users.filter((u) => u.is_member).length],
         ].map(([label, value]) => (
           <Grid item xs={12} sm={4} key={label}>
             <Box

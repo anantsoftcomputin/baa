@@ -26,7 +26,7 @@ const requireVerified = (request, HttpsError) => {
 
 function createMembershipHandlers({ db, FieldValue, Timestamp, HttpsError, now = Date.now }) {
   const mismatch = () => new HttpsError("failed-precondition", "We couldn't match an available LM account. Check your LM number and registered phone, or contact the association office.");
-  const alreadyClaimed = () => new HttpsError("failed-precondition", "This LM number is already claimed. There might be a mistake. If you are already a lifetime member, please contact support to get your LM number.");
+  const alreadyClaimed = () => new HttpsError("failed-precondition", "This LM number is already claimed. There might be a mistake. If you are already an alumni member, please contact support to get your LM number.");
   // Imported records disabled solely for a missing phone can be completed by the member.
   const available = (member, uid) => validName(member.name) && (!member.claimedBy || member.claimedBy === uid) &&
     (member.claimEnabled || (!normalizePhone(member.phone) && Array.isArray(member.issues) &&

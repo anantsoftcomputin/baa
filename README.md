@@ -247,7 +247,7 @@ Validation passed: 34 backend tests, 40 rules/integration tests, 40 frontend tes
 and the production build. No real payment, contribution, or registration was
 created for these checks.
 
-## Existing lifetime members and reunion pricing
+## Existing alumni members and reunion pricing
 
 Existing members sign in with Google or the usual verified-email registration, then open
 **Dashboard → Membership → Claim my LM account**. Entering an LM number shows the
@@ -291,7 +291,7 @@ The importer uses Application Default Credentials, or `--gcloud-auth` for the ac
 gcloud login. It is create-only for member records and preserves all existing claims
 and administrator corrections on reruns. `--event-id ID` selects the reunion explicitly;
 otherwise it reuses the single event starting on 2027-01-16, failing if ambiguous.
-It sets the current lifetime membership fee to **₹4,130** and the reunion to **₹10,000**
+It sets the current alumni membership fee to **₹4,130** and the reunion to **₹10,000**
 per alumnus, **₹7,000 for batches 2011 onwards**, and **₹5,000 for one spouse**.
 The backend calculates checkout prices from the stored profile; a claimed member's
 imported batch takes precedence over their editable profile batch.

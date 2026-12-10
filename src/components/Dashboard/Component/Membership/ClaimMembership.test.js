@@ -80,7 +80,7 @@ test("changing the LM number clears previously found details and contact inputs"
 
 test("an already claimed LM number displays support guidance and keeps lookup available", async () => {
   useAuth.mockReturnValue({ userProfile: {}, refreshUserProfile: jest.fn() });
-  const message = "This LM number is already claimed. There might be a mistake. If you are already a lifetime member, please contact support to get your LM number.";
+  const message = "This LM number is already claimed. There might be a mistake. If you are already an alumni member, please contact support to get your LM number.";
   lookupLifetimeMembership.mockRejectedValue({ code: "functions/failed-precondition", message });
   render(<ClaimMembership />);
   fireEvent.change(screen.getByLabelText(/LM number/), { target: { value: "648" } });

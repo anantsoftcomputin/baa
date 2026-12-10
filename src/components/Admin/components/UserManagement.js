@@ -50,9 +50,9 @@ const isAdminRole = (r) => r === "Admin" || r === "Superuser";
 const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 const exportCsv = (users) => {
-  const header = ["Name", "Email", "Batch", "Role", "Member", "Email verified", "Phone", "City", "Company", "Joined"];
+  const header = ["Name", "Email", "Batch", "Role", "Member", "LM Number", "Email verified", "Phone", "City", "Company", "Joined"];
   const lines = users.map((u) =>
-    [u.username, u.email, getBatchYear(u), u.userRole || "User", u.is_member ? "Yes" : "No", u.emailVerified ? "Yes" : "No", u.phone_number, u.city, u.company, formatDate(u.createdAt)]
+    [u.username, u.email, getBatchYear(u), u.userRole || "User", u.is_member ? "Yes" : "No", u.membership_number, u.emailVerified ? "Yes" : "No", u.phone_number, u.city, u.company, formatDate(u.createdAt)]
       .map(csvCell)
       .join(",")
   );
@@ -185,6 +185,7 @@ const UserManagement = () => {
         </Stack>
       ),
     },
+    { field: "membership_number", headerName: "LM Number", width: 130 },
     { field: "batch", headerName: "Batch", width: 90, valueGetter: (_, row) => getBatchYear(row) || "" },
     {
       field: "userRole",
@@ -261,7 +262,7 @@ const UserManagement = () => {
       <Alert severity="info" sx={{ mb: 2.5 }} action={
         <Button color="inherit" onClick={() => navigate("/dashboard/admin?tab=lm-register")}>View LM register</Button>
       }>
-        This page lists website logins. Imported lifetime members appear in the LM register, including members who haven't signed in or claimed their account yet.
+        This page lists website logins. Imported alumni members appear in the LM register, including members who haven't signed in or claimed their account yet.
       </Alert>
 
       <Grid container spacing={2} sx={{ mb: 2.5 }}>

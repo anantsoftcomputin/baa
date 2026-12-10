@@ -252,7 +252,7 @@ const EventData = () => {
   const closed = deadline && deadline.setHours(23, 59, 59, 999) < Date.now();
 
   const aside = (() => {
-    if (!hasMembershipAccess) return <Alert severity="info">Claim your lifetime membership or become a member to register for events.</Alert>;
+    if (!hasMembershipAccess) return <Alert severity="info">Claim your Alumni Membership or become a member to register for events.</Alert>;
     if (registration?.status === "confirmed") {
       return (
         <Stack spacing={1.5}>

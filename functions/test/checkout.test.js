@@ -252,7 +252,7 @@ test("checkout lifecycle and failure boundaries", async (t) => {
     for (const profile of [{ ...completeProfile, is_member: false }, { is_member: true }, { is_member: true, membership_number: "LM-1" }]) {
       docs.set("users/unclaimed", profile);
       await assert.rejects(handlers.createPaymentOrder(request({ purpose: "event", refId: "gated_unclaimed" }, "unclaimed")), {
-        code: "failed-precondition", message: "Claim your lifetime membership or become a member before registering for an event.",
+        code: "failed-precondition", message: "Claim your Alumni Membership or become a member before registering for an event.",
       });
     }
   });

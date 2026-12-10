@@ -43,7 +43,7 @@ export default function MembershipGate({ children }) {
         </DialogTitle>
         <DialogContent>
           <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Claim your existing LM account or become a lifetime member to unlock the website and register for events.
+            Claim your existing LM account or become an alumni member to unlock the website and register for events.
           </Typography>
           {checkingPayment ? (
             <Suspense fallback={<InlineLoader />}><PaymentResult /></Suspense>

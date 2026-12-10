@@ -169,7 +169,7 @@ const grantClaimedMembership = () => seed((db) => updateDoc(doc(db, "users/bob")
   is_member: true, membership_number: "LM-2", membership_claimed_at: new Date(),
 }));
 
-test("free and paid registration require claimed or purchased lifetime membership", async () => {
+test("free and paid registration require claimed or purchased alumni membership", async () => {
   const db = verified("bob");
   const pending = { eventId: "paid", userId: "bob", status: "pending_payment", payment_status: "pending" };
   const free = { eventId: "free", userId: "bob", status: "confirmed", payment_status: "free" };
