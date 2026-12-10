@@ -108,11 +108,13 @@ const UserManagement = () => {
   );
 
   const q = search.trim().toLowerCase();
+  const lmQuery = q.replace(/^lm\s*-?\s*0*(?=[1-9]\d*$)/, "lm-");
   const filtered = users.filter((u) => {
     if (roleFilter !== "all" && (u.userRole || "User") !== roleFilter) return false;
     if (memberFilter === "members" && !u.is_member) return false;
     if (memberFilter === "non-members" && u.is_member) return false;
     if (!q) return true;
+    if (String(u.membership_number ?? "").toLowerCase().includes(lmQuery)) return true;
     return [u.username, u.email, getBatchYear(u), u.company, u.city, u.phone_number].filter(Boolean).join(" ").toLowerCase().includes(q);
   });
 
@@ -283,7 +285,7 @@ const UserManagement = () => {
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mb: 2 }}>
         <TextField
           size="small"
-          placeholder="Search name, email, batch, company…"
+          placeholder="Search name, email, LM number, batch, company…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           sx={{ flexGrow: 1 }}
